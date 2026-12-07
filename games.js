@@ -36,6 +36,7 @@
         { targetWindSpeed: 16, requiredAngle: 270 }
       ],
       standaloneRotors: [],
+      bulkheads: [],
       calibrationGroups: [
         { name: "ALL TOWERS", stationIndexes: [0, 1, 2], targetWindSpeed: null, progress: 0 }
       ],
@@ -70,21 +71,24 @@
         { x: 24, y: 474, w: 82, h: 18, lane: "lower" },
         { x: 30, y: 406, w: 84, h: 18, lane: "lower" },
         { x: 256, y: 542, w: 88, h: 18, lane: "lower" },
-        // West central riser steps (Lower -> Upper Transfer Lane)
-        { x: 486, y: 544, w: 118, h: 20, lane: "riser" },
-        { x: 520, y: 482, w: 120, h: 20, lane: "riser" },
-        { x: 554, y: 420, w: 116, h: 20, lane: "riser" },
-        // Upper Transfer Lane main deck
-        { x: 605, y: 360, w: 675, h: 22, lane: "upper", hasRail: true },
+        // West central riser steps (Lower -> Upper Transfer Lane, left of bulkhead)
+        { x: 455, y: 544, w: 118, h: 20, lane: "riser" },
+        { x: 475, y: 482, w: 112, h: 20, lane: "riser" },
+        { x: 480, y: 420, w: 108, h: 20, lane: "riser" },
+        // Upper Transfer Lane main deck (solid structural deck; access via West riser or East hatch)
+        { x: 590, y: 360, w: 585, h: 22, lane: "upper", hasRail: true, solid: true },
         // Upper-West crossover catwalk bridges above T1 and T2
         { x: 350, y: 312, w: 185, h: 18, lane: "upper", hasRail: true },
         { x: 115, y: 312, w: 175, h: 18, lane: "upper", hasRail: true },
         // Upper-Mid relay catwalk (houses ROTOR 06 between T3 and T4)
         { x: 838, y: 286, w: 138, h: 18, lane: "upper", hasRail: true },
-        // East under-deck stepway (interconnects Lower-East Coupler Bay <-> Upper Transfer Lane)
+        // East under-deck stepway (interconnects Lower-East Coupler Bay <-> Upper Transfer Lane via East hatch)
         { x: 735, y: 542, w: 175, h: 20, lane: "lower" },
         { x: 945, y: 482, w: 150, h: 20, lane: "riser" },
-        { x: 1125, y: 420, w: 138, h: 20, lane: "riser" }
+        { x: 1150, y: 420, w: 118, h: 20, lane: "riser" }
+      ],
+      bulkheads: [
+        { x: 590, y: 382, w: 22, h: 226 }
       ],
       towers: [
         { x: 118, y: 342, w: 124, h: 194, laneFloor: 608 },
@@ -181,12 +185,15 @@
     jump: 570,
     grounded: false,
     facing: 1,
-    dropThroughTimer: 0
+    dropThroughTimer: 0,
+    coyoteTimer: 0,
+    jumpBufferTimer: 0
   };
 
   let level = 1;
   let platforms = [];
   let turbineTowers = [];
+  let bulkheads = [];
   let equipment = [];
   let calibrationGroups = [];
   let lastTime = 0;
@@ -264,6 +271,7 @@
     generatorActivationTime = 0;
     platforms = config.platforms;
     turbineTowers = config.towers;
+    bulkheads = config.bulkheads || [];
     equipment = buildLevelEquipment(config);
     calibrationGroups = config.calibrationGroups.map((group) => ({
       ...group,
@@ -277,6 +285,8 @@
     player.grounded = false;
     player.facing = 1;
     player.dropThroughTimer = 0;
+    player.coyoteTimer = 0;
+    player.jumpBufferTimer = 0;
     keys.clear();
     document.title = config.pageTitle;
   }
@@ -982,7 +992,7 @@
       });
 
       // Heavy steel trusses supporting upper transfer deck
-      for (const x of [635, 815, 1005, 1245]) {
+      for (const x of [635, 815, 1005, 1160]) {
         line(x, 382, x, 608, "rgba(91, 112, 101, 0.72)", 7);
         line(x - 10, 430, x + 10, 446, "rgba(153, 165, 133, 0.36)", 2);
         line(x - 10, 510, x + 10, 526, "rgba(153, 165, 133, 0.36)", 2);
@@ -999,16 +1009,20 @@
       });
 
       // Diagonal riser stringers (West & East interconnects)
-      line(486, 544, 605, 368, "rgba(130, 143, 119, 0.56)", 3.5);
-      line(945, 542, 1125, 420, "rgba(130, 143, 119, 0.45)", 3);
+      line(455, 544, 588, 368, "rgba(130, 143, 119, 0.56)", 3.5);
+      line(945, 542, 1150, 420, "rgba(130, 143, 119, 0.45)", 3);
+
+      drawBulkheads();
 
       // Lane architectural labels
       ctx.fillStyle = "#b49a67";
       ctx.font = "700 9px Segoe UI, sans-serif";
       ctx.fillText("UPPER TRANSFER LANE", 846, 351);
+      ctx.fillStyle = "#91a398";
+      ctx.fillText("EAST HATCH", 1194, 351);
       ctx.fillStyle = "#819187";
-      ctx.fillText("LOWER SERVICE LANE", 52, 598);
-      ctx.fillText("EAST COUPLER BAY", 748, 598);
+      ctx.fillText("LOWER-WEST BAY", 52, 598);
+      ctx.fillText("LOWER-EAST COUPLER BAY", 748, 598);
       return;
     }
 
@@ -1033,21 +1047,44 @@
     }
   }
 
+  function drawBulkheads() {
+    bulkheads.forEach((wall) => {
+      roundedRect(wall.x, wall.y, wall.w, wall.h, 2, "#243133", "#7d8979");
+      ctx.fillStyle = "#192527";
+      ctx.fillRect(wall.x + 4, wall.y + 8, wall.w - 8, wall.h - 16);
+
+      // Hazard warning bands on bulkhead divider
+      ctx.fillStyle = "#b1824a";
+      for (let y = wall.y + 20; y < wall.y + wall.h - 24; y += 34) {
+        ctx.fillRect(wall.x + 2, y, wall.w - 4, 10);
+        ctx.fillStyle = "#2b3939";
+        ctx.fillRect(wall.x + 5, y + 3, wall.w - 10, 4);
+        ctx.fillStyle = "#b1824a";
+      }
+      drawBolt(wall.x + wall.w / 2, wall.y + 10);
+      drawBolt(wall.x + wall.w / 2, wall.y + wall.h - 10);
+    });
+  }
+
   function drawPlatforms() {
     platforms.forEach((platform) => {
       if (platform.kind === "floor") return;
-      ctx.fillStyle = "#263332";
+      ctx.fillStyle = platform.solid ? "#212e30" : "#263332";
       ctx.fillRect(platform.x, platform.y, platform.w, platform.h);
-      ctx.fillStyle = platform.lane === "upper" ? "#b3915a" : "#9a8056";
+      ctx.fillStyle = platform.solid ? "#c2995b" : (platform.lane === "upper" ? "#b3915a" : "#9a8056");
       ctx.fillRect(platform.x, platform.y, platform.w, 5);
-      ctx.fillStyle = "#687368";
-      ctx.fillRect(platform.x + 7, platform.y + 7, platform.w - 14, 3);
+      ctx.fillStyle = platform.solid ? "#7c887a" : "#687368";
+      ctx.fillRect(platform.x + 7, platform.y + 7, platform.w - 14, platform.solid ? 5 : 3);
+      if (platform.solid) {
+        ctx.fillStyle = "#485652";
+        ctx.fillRect(platform.x, platform.y + platform.h - 4, platform.w, 4);
+      }
       for (let x = platform.x + 12; x < platform.x + platform.w - 5; x += 31) {
         drawBolt(x, platform.y + 3);
       }
       for (let x = platform.x + 18; x < platform.x + platform.w; x += 78) {
         ctx.fillStyle = "#374443";
-        ctx.fillRect(x, platform.y + platform.h, 5, 19);
+        ctx.fillRect(x, platform.y + platform.h, 5, platform.solid ? 10 : 19);
       }
     });
     const floor = platforms[0];
@@ -1236,9 +1273,14 @@
     ctx.textAlign = "left";
 
     const nearby = getNearbyEquipment();
+    drawObjectiveMarkers(nearby);
     drawAirflowPanel(nearby);
     drawCalibrationHud(nearby);
     drawGroupCalibrationHud();
+    if (level === 2) {
+      drawChamberMapHud();
+      drawObjectiveSummaryHud();
+    }
     if (nearby) {
       const prompt = nearby.active ? `E  STOP ${nearby.name}` : `E  START ${nearby.name}`;
       ctx.font = "700 11px Segoe UI, sans-serif";
@@ -1689,9 +1731,260 @@
     drawHud();
   }
 
+  function isStationCalibrated(stationIndex) {
+    const station = equipment[stationIndex];
+    if (!station || !station.active || !isAligned(station)) return false;
+    const laneTarget = getStationLaneTarget(stationIndex);
+    if (laneTarget !== null) {
+      return Math.abs(station.windSpeed - laneTarget) <= windTolerance &&
+        Math.abs(station.targetWindSpeed - laneTarget) <= windTolerance;
+    }
+    // Level 1: all active towers aligned and within tolerance of group average
+    const metrics = getGroupMetrics(calibrationGroups[0]);
+    return metrics.ready;
+  }
+
+  function getPlayerSection() {
+    if (level === 1) return "LOWER";
+    if (player.y + player.h <= 375) return "UPPER";
+    return player.x + player.w / 2 >= 601 ? "LOWER_EAST" : "LOWER_WEST";
+  }
+
+  function getStationSection(stationIndex) {
+    if (level === 1) return "LOWER";
+    if (stationIndex === 0 || stationIndex === 1) return "LOWER_WEST";
+    if (stationIndex === 4) return "LOWER_EAST";
+    return "UPPER";
+  }
+
+  function getObjectiveGuidance() {
+    const remaining = equipment
+      .map((station, index) => ({ station, index, section: getStationSection(index) }))
+      .filter((item) => !isStationCalibrated(item.index));
+
+    if (remaining.length === 0) {
+      return {
+        remaining,
+        routeText: "ALL STATIONS READY · HOLD STEADY",
+        routeColor: "#9dc98a",
+        nextAnchor: null
+      };
+    }
+
+    const playerSection = getPlayerSection();
+    const inSection = remaining.filter((item) => item.section === playerSection);
+    if (inSection.length > 0) {
+      const targetList = inSection.map((item) => item.station.shortName).join(", ");
+      return {
+        remaining,
+        routeText: `CALIBRATE IN SECTION: ${targetList}`,
+        routeColor: "#e1c47b",
+        nextAnchor: null
+      };
+    }
+
+    // Guide player across interconnected lanes to the next uncalibrated section
+    const nextSection = remaining[0].section;
+    if (playerSection === "LOWER_WEST") {
+      return {
+        remaining,
+        routeText: "CLIMB WEST RISER ▲ TO UPPER LANE",
+        routeColor: "#d28b68",
+        nextAnchor: { x: 525, y: 400, label: "▲ UPPER LANE" }
+      };
+    }
+    if (playerSection === "LOWER_EAST") {
+      return {
+        remaining,
+        routeText: "CLIMB EAST STEPWAY ▲ TO UPPER LANE",
+        routeColor: "#d28b68",
+        nextAnchor: { x: 1210, y: 392, label: "▲ UPPER LANE" }
+      };
+    }
+    if (nextSection === "LOWER_EAST") {
+      return {
+        remaining,
+        routeText: "DESCEND EAST HATCH ▼ TO R5 BAY",
+        routeColor: "#d28b68",
+        nextAnchor: { x: 1215, y: 336, label: "▼ EAST BAY" }
+      };
+    }
+    return {
+      remaining,
+      routeText: "CROSS WEST BRIDGE ▼ TO LOWER-WEST",
+      routeColor: "#d28b68",
+      nextAnchor: { x: 540, y: 336, label: "▼ LOWER-WEST" }
+    };
+  }
+
+  function drawObjectiveMarkers(nearby) {
+    if (gameState !== "playing") return;
+    const pulse = Math.sin(elapsed * 5) * 3;
+
+    equipment.forEach((station, index) => {
+      const calibrated = isStationCalibrated(index);
+      const markerX = station.interactionBounds.x + station.interactionBounds.w / 2;
+      const markerY = station.interactionBounds.y - 22 + (calibrated ? 0 : pulse);
+      const isNearest = nearby === station;
+
+      if (calibrated) {
+        ctx.fillStyle = "rgba(157, 201, 138, 0.85)";
+        ctx.beginPath();
+        ctx.arc(markerX, markerY + 4, 5, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
+
+      const aligned = isAligned(station);
+      const badgeColor = !station.active ? "#c98768" : (aligned ? "#e1c47b" : "#d9825b");
+      const taskLabel = !station.active ? "ON" : (aligned ? "FLOW" : "ALIGN");
+
+      // Diamond objective pin
+      ctx.save();
+      ctx.translate(markerX, markerY);
+      ctx.beginPath();
+      ctx.moveTo(0, -7);
+      ctx.lineTo(7, 0);
+      ctx.lineTo(0, 7);
+      ctx.lineTo(-7, 0);
+      ctx.closePath();
+      ctx.fillStyle = isNearest ? "#f2d68d" : badgeColor;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#111a1d";
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(12, 20, 23, 0.88)";
+      roundedRect(-20, -23, 40, 13, 3, "rgba(12, 20, 23, 0.88)", badgeColor);
+      ctx.fillStyle = badgeColor;
+      ctx.font = "700 7px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${station.shortName}·${taskLabel}`, 0, -14);
+      ctx.restore();
+    });
+
+    if (level === 2) {
+      const guidance = getObjectiveGuidance();
+      if (guidance.nextAnchor) {
+        const { x, y, label } = guidance.nextAnchor;
+        const bob = Math.sin(elapsed * 6) * 4;
+        roundedRect(x - 42, y - 14 + bob, 84, 18, 4, "rgba(14, 23, 27, 0.92)", "#e1c47b");
+        ctx.fillStyle = "#f2d68d";
+        ctx.font = "700 8px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(label, x, y - 2 + bob);
+        ctx.textAlign = "left";
+      }
+    }
+  }
+
+  function drawChamberMapHud() {
+    const x = 24;
+    const y = 620;
+    const w = 264;
+    const h = 84;
+    roundedRect(x, y, w, h, 7, "rgba(12, 21, 25, 0.9)", "rgba(164, 177, 151, 0.42)");
+    ctx.fillStyle = "#d3b77b";
+    ctx.fillRect(x, y, 4, h);
+    ctx.fillStyle = "#b8c7b8";
+    ctx.font = "700 8px Segoe UI, sans-serif";
+    ctx.fillText("CHAMBER MAP  ·  SPLIT-LANE ROUTES", x + 12, y + 14);
+
+    // Schematic chamber frame
+    const mapX = x + 14;
+    const mapY = y + 21;
+    const mapW = w - 26;
+    const mapH = 54;
+    roundedRect(mapX, mapY, mapW, mapH, 4, "rgba(18, 30, 33, 0.95)", "rgba(125, 142, 128, 0.35)");
+
+    const sx = mapW / WIDTH;
+    const sy = mapH / 420; // map y=200..620
+    const toMapX = (wx) => mapX + wx * sx;
+    const toMapY = (wy) => mapY + Math.max(4, Math.min(mapH - 4, (wy - 200) * sy));
+
+    // Upper solid deck & bulkhead wall
+    line(toMapX(590), toMapY(365), toMapX(1175), toMapY(365), "#b3915a", 2.5);
+    line(toMapX(590), toMapY(365), toMapX(590), toMapY(608), "#9e7745", 2.5);
+    // Lower floor & west bridges
+    line(toMapX(20), toMapY(600), toMapX(1260), toMapY(600), "#6d7d74", 2);
+    line(toMapX(115), toMapY(312), toMapX(535), toMapY(312), "rgba(179, 145, 90, 0.55)", 1.5);
+    // West & East riser diagonal route cues
+    line(toMapX(460), toMapY(565), toMapX(585), toMapY(375), "rgba(157, 201, 138, 0.55)", 1.2);
+    line(toMapX(945), toMapY(565), toMapX(1210), toMapY(375), "rgba(157, 201, 138, 0.55)", 1.2);
+
+    // Objective dots for all 6 stations
+    equipment.forEach((station, index) => {
+      const done = isStationCalibrated(index);
+      const px = toMapX(station.interactionBounds.x + 15);
+      const py = toMapY(station.interactionBounds.y + 15);
+      ctx.fillStyle = done ? "#9dc98a" : (isAligned(station) ? "#e1c47b" : "#d9825b");
+      ctx.beginPath();
+      ctx.arc(px, py, done ? 2.5 : 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Live player indicator
+    const playerMx = toMapX(player.x + player.w / 2);
+    const playerMy = toMapY(player.y + player.h / 2);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(playerMx, playerMy, 4.5 + Math.sin(elapsed * 6) * 1, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#f2d68d";
+    ctx.beginPath();
+    ctx.arc(playerMx, playerMy, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawObjectiveSummaryHud() {
+    const x = 992;
+    const y = 620;
+    const w = 264;
+    const h = 84;
+    const guidance = getObjectiveGuidance();
+    const calibratedCount = equipment.length - guidance.remaining.length;
+    const sectionLabels = {
+      LOWER_WEST: "LOWER-WEST BAY",
+      UPPER: "UPPER TRANSFER LANE",
+      LOWER_EAST: "LOWER-EAST BAY"
+    };
+
+    roundedRect(x, y, w, h, 7, "rgba(12, 21, 25, 0.9)", "rgba(164, 177, 151, 0.42)");
+    ctx.fillStyle = guidance.routeColor;
+    ctx.fillRect(x, y, 4, h);
+
+    ctx.fillStyle = "#b8c7b8";
+    ctx.font = "700 8px Segoe UI, sans-serif";
+    ctx.fillText(`OBJECTIVE TRACKER  ·  ${calibratedCount}/${equipment.length} READY`, x + 12, y + 16);
+
+    ctx.fillStyle = "#8d9d92";
+    ctx.font = "9px Segoe UI, sans-serif";
+    ctx.fillText(`ZONE: ${sectionLabels[getPlayerSection()]}`, x + 12, y + 34);
+
+    ctx.fillStyle = guidance.routeColor;
+    ctx.font = "700 10px Segoe UI, sans-serif";
+    ctx.fillText(guidance.routeText, x + 12, y + 53);
+
+    const pendingTags = guidance.remaining.map((item) => item.station.shortName).join(" · ");
+    ctx.fillStyle = "#c5d0bf";
+    ctx.font = "8px Segoe UI, sans-serif";
+    ctx.fillText(
+      pendingTags ? `PENDING: ${pendingTags}` : "STATUS: SYNCHRONIZING TURBINES",
+      x + 12,
+      y + 71
+    );
+  }
+
   function movePlayer(delta) {
     if (player.dropThroughTimer > 0) {
       player.dropThroughTimer = Math.max(0, player.dropThroughTimer - delta);
+    }
+    if (player.coyoteTimer > 0) {
+      player.coyoteTimer = Math.max(0, player.coyoteTimer - delta);
+    }
+    if (player.jumpBufferTimer > 0) {
+      player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - delta);
     }
 
     const left = keys.has("ArrowLeft") || keys.has("KeyA");
@@ -1700,11 +1993,14 @@
     player.vx *= player.speed;
     if (player.vx !== 0) player.facing = Math.sign(player.vx);
 
+    const solidTowers = equipment.map((station) => station.collisionBounds).filter(Boolean);
+    const solidPlatforms = platforms.filter((platform) => platform.solid);
+    const solidObstacles = [...solidTowers, ...solidPlatforms, ...bulkheads];
+
     player.x += player.vx * delta;
     player.x = Math.max(12, Math.min(WIDTH - player.w - 12, player.x));
-    const solidEquipment = equipment.map((station) => station.collisionBounds).filter(Boolean);
     if (player.vx !== 0) {
-      for (const obstacle of solidEquipment) {
+      for (const obstacle of solidObstacles) {
         if (rectanglesOverlap(getPlayerBounds(), obstacle)) {
           player.x = player.vx > 0 ? obstacle.x - player.w : obstacle.x + obstacle.w;
         }
@@ -1713,35 +2009,53 @@
 
     const previousY = player.y;
     const previousBottom = player.y + player.h;
+    const wasGrounded = player.grounded;
+    if (wasGrounded) player.coyoteTimer = 0.09;
+
+    // Consume buffered jump if grounded or within coyote grace period
+    if (player.jumpBufferTimer > 0 && (wasGrounded || player.coyoteTimer > 0)) {
+      player.vy = -player.jump;
+      player.grounded = false;
+      player.coyoteTimer = 0;
+      player.jumpBufferTimer = 0;
+    }
+
     player.vy = Math.min(player.vy + 1450 * delta, 900);
     player.y += player.vy * delta;
     player.grounded = false;
 
+    // Overhead ceiling girder restriction
+    if (player.y < 34) {
+      player.y = 34;
+      if (player.vy < 0) player.vy = 0;
+    }
+
     if (player.vy >= 0) {
       let landingY = Infinity;
       for (const platform of platforms) {
-        if (platform.kind !== "floor" && player.dropThroughTimer > 0) continue;
+        if (platform.kind !== "floor" && !platform.solid && player.dropThroughTimer > 0) continue;
         const platformRect = { x: platform.x, y: platform.y, w: platform.w, h: platform.h };
-        const crossedTop = previousBottom <= platform.y && player.y + player.h >= platform.y;
+        const crossedTop = previousBottom <= platform.y + 1 && player.y + player.h >= platform.y;
         if (rectanglesOverlap(getPlayerBounds(), { ...platformRect, y: platform.y - 0.01, h: 0.02 }) && crossedTop) {
           landingY = Math.min(landingY, platform.y);
         }
       }
-      for (const obstacle of solidEquipment) {
+      for (const obstacle of solidObstacles) {
         const horizontalOverlap = player.x < obstacle.x + obstacle.w && player.x + player.w > obstacle.x;
-        const crossedTop = previousBottom <= obstacle.y && player.y + player.h >= obstacle.y;
+        const crossedTop = previousBottom <= obstacle.y + 1 && player.y + player.h >= obstacle.y;
         if (horizontalOverlap && crossedTop) landingY = Math.min(landingY, obstacle.y);
       }
       if (landingY !== Infinity) {
         player.y = landingY - player.h;
         player.vy = 0;
         player.grounded = true;
+        player.coyoteTimer = 0.09;
       }
     } else {
-      for (const obstacle of solidEquipment) {
+      for (const obstacle of solidObstacles) {
         const horizontalOverlap = player.x < obstacle.x + obstacle.w && player.x + player.w > obstacle.x;
         const obstacleBottom = obstacle.y + obstacle.h;
-        if (horizontalOverlap && previousY >= obstacleBottom && player.y < obstacleBottom) {
+        if (horizontalOverlap && previousY >= obstacleBottom - 1 && player.y < obstacleBottom) {
           player.y = obstacleBottom;
           player.vy = 0;
           break;
@@ -1808,16 +2122,20 @@
     if ((event.code === "ArrowDown" || event.code === "KeyS") && !event.repeat) {
       player.dropThroughTimer = 0.24;
     }
-    if ((event.code === "ArrowUp" || event.code === "KeyW" || event.code === "Space") &&
-        !event.repeat && player.grounded) {
-      player.vy = -player.jump;
-      player.grounded = false;
+    if ((event.code === "ArrowUp" || event.code === "KeyW" || event.code === "Space") && !event.repeat) {
+      player.jumpBufferTimer = 0.1;
     }
   }
 
   window.addEventListener("resize", resizeCanvas);
   window.addEventListener("keydown", onKeyDown);
-  window.addEventListener("keyup", (event) => keys.delete(event.code));
+  window.addEventListener("keyup", (event) => {
+    keys.delete(event.code);
+    if ((event.code === "ArrowUp" || event.code === "KeyW" || event.code === "Space") &&
+        player.vy < -180) {
+      player.vy *= 0.55;
+    }
+  });
   window.addEventListener("blur", () => keys.clear());
   canvas.addEventListener("click", (event) => {
     const bounds = canvas.getBoundingClientRect();
