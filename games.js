@@ -14,6 +14,11 @@
     { x: 963, y: 476, w: 250, h: 22 },
     { x: 1002, y: 357, w: 147, h: 20 }
   ];
+  const turbineTowers = [
+    { x: 185, y: 282, w: 131, h: 267 },
+    { x: 620, y: 265, w: 137, h: 284 },
+    { x: 1031, y: 235, w: 142, h: 314 }
+  ];
   const player = {
     x: 111,
     y: 488,
@@ -27,9 +32,9 @@
     facing: 1
   };
   const equipment = [
-    { x: 250, y: 510, active: true, targetWindSpeed: 8, windSpeed: 0, rotation: 0, rotorAngle: 0, requiredAngle: 40, name: "TURBINE 01" },
-    { x: 688, y: 510, active: true, targetWindSpeed: 12, windSpeed: 0, rotation: 0, rotorAngle: 0, requiredAngle: 140, name: "TURBINE 02" },
-    { x: 1102, y: 510, active: true, targetWindSpeed: 16, windSpeed: 0, rotation: 0, rotorAngle: 0, requiredAngle: 270, name: "TURBINE 03" }
+    { x: 250, y: 510, collisionBounds: turbineTowers[0], interactionBounds: { x: 155, y: 449, w: 30, h: 42 }, active: true, targetWindSpeed: 8, windSpeed: 0, rotation: 0, rotorAngle: 0, requiredAngle: 40, name: "TURBINE 01" },
+    { x: 688, y: 510, collisionBounds: turbineTowers[1], interactionBounds: { x: 590, y: 449, w: 30, h: 42 }, active: true, targetWindSpeed: 12, windSpeed: 0, rotation: 0, rotorAngle: 0, requiredAngle: 140, name: "TURBINE 02" },
+    { x: 1102, y: 510, collisionBounds: turbineTowers[2], interactionBounds: { x: 1001, y: 449, w: 30, h: 42 }, active: true, targetWindSpeed: 16, windSpeed: 0, rotation: 0, rotorAngle: 0, requiredAngle: 270, name: "TURBINE 03" }
   ];
   let lastTime = 0;
   let elapsed = 0;
@@ -127,12 +132,7 @@
   }
 
   function drawTurbineTowers() {
-    const towers = [
-      { x: 185, y: 282, w: 131, h: 267 },
-      { x: 620, y: 265, w: 137, h: 284 },
-      { x: 1031, y: 235, w: 142, h: 314 }
-    ];
-    towers.forEach((tower, index) => {
+    turbineTowers.forEach((tower, index) => {
       const { x, y, w, h } = tower;
       const metal = ctx.createLinearGradient(x, y, x + w, y);
       metal.addColorStop(0, "#303d3b");
@@ -167,6 +167,7 @@
         ctx.arc(x + w / 2, wheelY, 8, 0, Math.PI * 2);
         ctx.fill();
       }
+      drawEquipmentConsole(turbine, x - 30, y + h - 100);
       ctx.fillStyle = "#1a292b";
       ctx.fillRect(x + 32, y + h - 23, w - 64, 15);
       for (let bolt = 0; bolt < 4; bolt += 1) {
@@ -190,6 +191,22 @@
       ctx.lineTo(x - 6, y + h - 16);
       ctx.stroke();
     });
+  }
+
+  function drawEquipmentConsole(station, x, y) {
+    roundedRect(x, y, 30, 42, 4, "#263332", "#859080");
+    ctx.fillStyle = "#52625a";
+    ctx.fillRect(x + 4, y + 5, 22, 16);
+    ctx.fillStyle = station.active ? "#9dc98a" : "#c98768";
+    ctx.beginPath();
+    ctx.arc(x + 15, y + 12, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#9c865f";
+    ctx.fillRect(x + 5, y + 26, 20, 3);
+    ctx.fillStyle = station.active ? "#c2945a" : "#55625a";
+    ctx.fillRect(x + 5, y + 33, station.active ? 13 : 5, 3);
+    drawBolt(x + 4, y + 4);
+    drawBolt(x + 26, y + 38);
   }
 
   function drawCupRotor(x, y, radius, station) {
@@ -781,18 +798,42 @@
   }
 
   function getNearbyEquipment() {
-    const playerCenterX = player.x + player.w / 2;
-    const playerCenterY = player.y + player.h / 2;
+    const playerBounds = getPlayerBounds();
     let nearest = null;
-    let nearestDistance = 92;
+    let nearestDistance = Infinity;
     for (const station of equipment) {
-      const distance = Math.hypot(playerCenterX - station.x, playerCenterY - station.y);
-      if (distance < nearestDistance) {
+      const bounds = expandRect(station.interactionBounds, 34);
+      const overlapsRange = rectanglesOverlap(playerBounds, bounds);
+      const distance = Math.hypot(
+        playerBounds.x + playerBounds.w / 2 - (station.interactionBounds.x + station.interactionBounds.w / 2),
+        playerBounds.y + playerBounds.h / 2 - (station.interactionBounds.y + station.interactionBounds.h / 2)
+      );
+      if (overlapsRange && distance < nearestDistance) {
         nearest = station;
         nearestDistance = distance;
       }
     }
     return nearest;
+  }
+
+  function getPlayerBounds() {
+    return { x: player.x, y: player.y, w: player.w, h: player.h };
+  }
+
+  function expandRect(rect, padding) {
+    return {
+      x: rect.x - padding,
+      y: rect.y - padding,
+      w: rect.w + padding * 2,
+      h: rect.h + padding * 2
+    };
+  }
+
+  function rectanglesOverlap(first, second) {
+    return first.x < second.x + second.w &&
+      first.x + first.w > second.x &&
+      first.y < second.y + second.h &&
+      first.y + first.h > second.y;
   }
 
   function draw() {
@@ -812,19 +853,50 @@
 
     player.x += player.vx * delta;
     player.x = Math.max(12, Math.min(WIDTH - player.w - 12, player.x));
+    const solidEquipment = equipment.flatMap((station) => [
+      station.collisionBounds,
+      station.interactionBounds
+    ]);
+    if (player.vx !== 0) {
+      for (const obstacle of solidEquipment) {
+        if (rectanglesOverlap(getPlayerBounds(), obstacle)) {
+          player.x = player.vx > 0 ? obstacle.x - player.w : obstacle.x + obstacle.w;
+        }
+      }
+    }
+
+    const previousY = player.y;
     const previousBottom = player.y + player.h;
     player.vy = Math.min(player.vy + 1450 * delta, 900);
     player.y += player.vy * delta;
     player.grounded = false;
 
     if (player.vy >= 0) {
+      let landingY = Infinity;
       for (const platform of platforms) {
-        const horizontalOverlap = player.x + player.w > platform.x && player.x < platform.x + platform.w;
+        const platformRect = { x: platform.x, y: platform.y, w: platform.w, h: platform.h };
         const crossedTop = previousBottom <= platform.y && player.y + player.h >= platform.y;
-        if (horizontalOverlap && crossedTop) {
-          player.y = platform.y - player.h;
+        if (rectanglesOverlap(getPlayerBounds(), { ...platformRect, y: platform.y - 0.01, h: 0.02 }) && crossedTop) {
+          landingY = Math.min(landingY, platform.y);
+        }
+      }
+      for (const obstacle of solidEquipment) {
+        const horizontalOverlap = player.x < obstacle.x + obstacle.w && player.x + player.w > obstacle.x;
+        const crossedTop = previousBottom <= obstacle.y && player.y + player.h >= obstacle.y;
+        if (horizontalOverlap && crossedTop) landingY = Math.min(landingY, obstacle.y);
+      }
+      if (landingY !== Infinity) {
+        player.y = landingY - player.h;
+        player.vy = 0;
+        player.grounded = true;
+      }
+    } else {
+      for (const obstacle of solidEquipment) {
+        const horizontalOverlap = player.x < obstacle.x + obstacle.w && player.x + player.w > obstacle.x;
+        const obstacleBottom = obstacle.y + obstacle.h;
+        if (horizontalOverlap && previousY >= obstacleBottom && player.y < obstacleBottom) {
+          player.y = obstacleBottom;
           player.vy = 0;
-          player.grounded = true;
           break;
         }
       }
