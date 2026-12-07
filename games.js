@@ -6,7 +6,7 @@
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
   const keys = new Set();
-  const platforms = [
+  const levelOnePlatforms = [
     { x: 0, y: 608, w: 1280, h: 112, kind: "floor" },
     { x: 62, y: 552, w: 307, h: 24 },
     { x: 414, y: 497, w: 206, h: 22 },
@@ -14,7 +14,7 @@
     { x: 963, y: 476, w: 250, h: 22 },
     { x: 1002, y: 357, w: 147, h: 20 }
   ];
-  const turbineTowers = [
+  const levelOneTowers = [
     { x: 185, y: 282, w: 131, h: 267 },
     { x: 620, y: 265, w: 137, h: 284 },
     { x: 1031, y: 235, w: 142, h: 314 }
@@ -31,11 +31,51 @@
     grounded: false,
     facing: 1
   };
-  const equipment = [
-    { x: 250, y: 510, collisionBounds: turbineTowers[0], interactionBounds: { x: 155, y: 449, w: 30, h: 42 }, active: true, targetWindSpeed: 8, windSpeed: 0, rotation: 0, rotorAngle: 0, requiredAngle: 40, name: "TURBINE 01" },
-    { x: 688, y: 510, collisionBounds: turbineTowers[1], interactionBounds: { x: 590, y: 449, w: 30, h: 42 }, active: true, targetWindSpeed: 12, windSpeed: 0, rotation: 0, rotorAngle: 0, requiredAngle: 140, name: "TURBINE 02" },
-    { x: 1102, y: 510, collisionBounds: turbineTowers[2], interactionBounds: { x: 1001, y: 449, w: 30, h: 42 }, active: true, targetWindSpeed: 16, windSpeed: 0, rotation: 0, rotorAngle: 0, requiredAngle: 270, name: "TURBINE 03" }
+  const levelTwoPlatforms = [
+    { x: 0, y: 608, w: 1280, h: 112, kind: "floor" },
+    { x: 490, y: 548, w: 150, h: 22 },
+    { x: 530, y: 488, w: 145, h: 22 },
+    { x: 570, y: 428, w: 145, h: 22 },
+    { x: 620, y: 360, w: 660, h: 22 }
   ];
+  const levelTwoTowers = [
+    { x: 135, y: 340, w: 120, h: 195 },
+    { x: 365, y: 340, w: 120, h: 195 },
+    { x: 720, y: 145, w: 120, h: 135 },
+    { x: 1035, y: 145, w: 130, h: 135 }
+  ];
+  let platforms = levelOnePlatforms;
+  let turbineTowers = levelOneTowers;
+
+  function createEquipment(towers, settings) {
+    return towers.map((tower, index) => {
+      const setting = settings[index];
+      return {
+        x: tower.x + tower.w / 2,
+        y: tower.y + tower.h - 39,
+        collisionBounds: tower,
+        interactionBounds: {
+          x: tower.x - 30,
+          y: setting.interactionY === undefined ? tower.y + tower.h - 100 : setting.interactionY,
+          w: 30,
+          h: 42
+        },
+        active: true,
+        targetWindSpeed: setting.targetWindSpeed,
+        windSpeed: 0,
+        rotation: 0,
+        rotorAngle: 0,
+        requiredAngle: setting.requiredAngle,
+        name: `TURBINE 0${index + 1}`
+      };
+    });
+  }
+
+  let equipment = createEquipment(levelOneTowers, [
+    { targetWindSpeed: 8, requiredAngle: 40 },
+    { targetWindSpeed: 12, requiredAngle: 140 },
+    { targetWindSpeed: 16, requiredAngle: 270 }
+  ]);
   let lastTime = 0;
   let elapsed = 0;
   let calibrationProgress = 0;
@@ -112,6 +152,12 @@
     drawCoilAssembly(279, 393, 0.94);
     drawCoilAssembly(770, 399, 0.75);
     drawCoilAssembly(1115, 304, 0.58);
+    if (level === 2) {
+      drawCoilAssembly(548, 298, 0.57);
+      drawCoilAssembly(936, 469, 0.62);
+      drawFlywheel(573, 394, 27, elapsed * 1.1);
+      drawFlywheel(944, 405, 24, -elapsed * 0.85);
+    }
     drawGauges();
     drawWaterPit();
     drawForegroundStructure();
@@ -170,7 +216,7 @@
         ctx.arc(x + w / 2, wheelY, 8, 0, Math.PI * 2);
         ctx.fill();
       }
-      drawEquipmentConsole(turbine, x - 30, y + h - 100);
+      drawEquipmentConsole(turbine, turbine.interactionBounds.x, turbine.interactionBounds.y);
       ctx.fillStyle = "#1a292b";
       ctx.fillRect(x + 32, y + h - 23, w - 64, 15);
       for (let bolt = 0; bolt < 4; bolt += 1) {
@@ -361,10 +407,26 @@
   }
 
   function drawGauges() {
-    drawGauge(78, 365, 35, equipment[0].windSpeed, "T1", "m/s", equipment[0].targetWindSpeed);
-    drawGauge(501, 263, 29, 9 + Math.cos(elapsed * 0.5) * 1.5, "FLOW", "m³/s");
-    drawGauge(869, 323, 31, equipment[1].windSpeed, "T2", "m/s", equipment[1].targetWindSpeed);
-    drawGauge(1196, 398, 26, equipment[2].windSpeed, "T3", "m/s", equipment[2].targetWindSpeed);
+    if (level === 1) {
+      drawGauge(78, 365, 35, equipment[0].windSpeed, "T1", "m/s", equipment[0].targetWindSpeed);
+      drawGauge(501, 263, 29, 9 + Math.cos(elapsed * 0.5) * 1.5, "FLOW", "m³/s");
+      drawGauge(869, 323, 31, equipment[1].windSpeed, "T2", "m/s", equipment[1].targetWindSpeed);
+      drawGauge(1196, 398, 26, equipment[2].windSpeed, "T3", "m/s", equipment[2].targetWindSpeed);
+      return;
+    }
+
+    equipment.forEach((station, index) => {
+      const tower = turbineTowers[index];
+      drawGauge(
+        tower.x + tower.w - 10,
+        tower.y + 83,
+        22,
+        station.windSpeed,
+        `T${index + 1}`,
+        "m/s",
+        station.targetWindSpeed
+      );
+    });
   }
 
   function drawGauge(x, y, r, value, label, unit, target) {
@@ -449,6 +511,34 @@
       ctx.fillStyle = "#c67d44";
       ctx.fillRect(x + 2, 32, 4, 3);
       ctx.fillRect(x + 10, 32, 4, 3);
+    }
+    if (level === 2) {
+      line(620, 329, WIDTH, 329, "#6e796b", 5);
+      line(620, 338, WIDTH, 338, "#394743", 3);
+      for (let x = 632; x < WIDTH; x += 76) {
+        line(x, 329, x, 360, "#59675f", 3);
+      }
+      for (const x of [650, 860, 1070, 1240]) {
+        line(x, 382, x, 603, "rgba(91, 112, 101, 0.7)", 7);
+        line(x - 9, 430, x + 9, 446, "rgba(153, 165, 133, 0.4)", 2);
+      }
+      turbineTowers.forEach((tower, index) => {
+        const laneFloor = index < 2 ? 608 : 360;
+        const bodyBottom = tower.y + tower.h;
+        for (const legX of [tower.x + 8, tower.x + tower.w - 8]) {
+          line(legX, bodyBottom, legX, laneFloor, "rgba(113, 128, 112, 0.78)", 6);
+        }
+        line(tower.x + 8, bodyBottom + 18, tower.x + tower.w - 8, laneFloor - 12,
+          "rgba(143, 151, 119, 0.46)", 2);
+      });
+      line(487, 536, 620, 368, "rgba(130, 143, 119, 0.62)", 4);
+      line(500, 546, 633, 378, "rgba(130, 143, 119, 0.4)", 2);
+      ctx.fillStyle = "#b49a67";
+      ctx.font = "700 9px Segoe UI, sans-serif";
+      ctx.fillText("UPPER TRANSFER LANE", 842, 319);
+      ctx.fillStyle = "#819187";
+      ctx.fillText("LOWER SERVICE LANE", 56, 590);
+      return;
     }
     // Lower service ledges and striped hazard fascia.
     ctx.fillStyle = "#303c39";
@@ -598,7 +688,7 @@
     ctx.fillStyle = alignedCount === equipment.length ? "#9dc98a" : "rgba(206, 220, 206, 0.65)";
     ctx.font = "10px Segoe UI, sans-serif";
     ctx.textAlign = "right";
-    ctx.fillText(`TOWERS ${alignedCount}/3 ALIGNED  ·  WIND ${totalWind.toFixed(1)} / ${totalTargetWind.toFixed(1)} m/s`, 1247, 116);
+    ctx.fillText(`TOWERS ${alignedCount}/${equipment.length} ALIGNED  ·  WIND ${totalWind.toFixed(1)} / ${totalTargetWind.toFixed(1)} m/s`, 1247, 116);
     ctx.textAlign = "left";
 
     const nearby = getNearbyEquipment();
@@ -653,7 +743,7 @@
     ctx.textAlign = "left";
     ctx.fillStyle = "#c5d0bf";
     ctx.font = "700 10px Segoe UI, sans-serif";
-    ctx.fillText("TOWER WIND CALIBRATION", x + 15, y + 18);
+    ctx.fillText(level === 1 ? "TOWER WIND CALIBRATION" : "SPLIT-LANE CALIBRATION", x + 15, y + 18);
 
     equipment.forEach((station, index) => {
       const rowY = y + 39 + index * 19;
@@ -683,7 +773,7 @@
       status = "CALIBRATION COMPLETE";
       statusColor = "#9dc98a";
     } else if (alignedCount < equipment.length) {
-      status = `ALIGN ROTORS  ${alignedCount}/3`;
+    status = `ALIGN ROTORS  ${alignedCount}/${equipment.length}`;
       statusColor = "#d28b68";
     } else if (spread > windTolerance) {
       status = `OUT OF BALANCE  Δ ${spread.toFixed(1)} m/s`;
@@ -717,7 +807,7 @@
       ctx.textAlign = "center";
       ctx.fillStyle = "#d2ae6c";
       ctx.font = "700 12px Segoe UI, sans-serif";
-      ctx.fillText("ALL TOWERS SYNCHRONIZED", WIDTH / 2, 290);
+      ctx.fillText(`ALL ${equipment.length} TOWERS SYNCHRONIZED`, WIDTH / 2, 290);
       ctx.fillStyle = "#e3c782";
       ctx.font = "700 24px Segoe UI, sans-serif";
       ctx.fillText("STARTER GENERATOR", WIDTH / 2, 324);
@@ -769,28 +859,25 @@
     calibrationProgress = 0;
     lastCalibrationReady = false;
     generatorActivationTime = 0;
-    player.x = 111;
-    player.y = 488;
+    platforms = levelTwoPlatforms;
+    turbineTowers = levelTwoTowers;
+    equipment = createEquipment(levelTwoTowers, [
+      { targetWindSpeed: 10, requiredAngle: 60, interactionY: 520 },
+      { targetWindSpeed: 14, requiredAngle: 150, interactionY: 520 },
+      { targetWindSpeed: 18, requiredAngle: 240, interactionY: 270 },
+      { targetWindSpeed: 22, requiredAngle: 330, interactionY: 270 }
+    ]);
+    player.x = 45;
+    player.y = 548;
     player.vx = 0;
     player.vy = 0;
     player.grounded = false;
     keys.clear();
-
-    const nextTargets = [10, 14, 18];
-    const nextDirections = [90, 220, 330];
-    equipment.forEach((station, index) => {
-      station.active = true;
-      station.targetWindSpeed = nextTargets[index];
-      station.windSpeed = 0;
-      station.rotation = 0;
-      station.rotorAngle = 0;
-      station.requiredAngle = nextDirections[index];
-    });
   }
 
   function drawAirflowPanel(nearby) {
     const x = 1015;
-    const y = 132;
+    const y = level === 1 ? 132 : 430;
     roundedRect(x, y, 237, 157, 7, "rgba(14, 23, 27, 0.92)", "rgba(164, 177, 151, 0.45)");
     ctx.fillStyle = "#85968b";
     ctx.font = "700 9px Segoe UI, sans-serif";
@@ -925,10 +1012,7 @@
 
     player.x += player.vx * delta;
     player.x = Math.max(12, Math.min(WIDTH - player.w - 12, player.x));
-    const solidEquipment = equipment.flatMap((station) => [
-      station.collisionBounds,
-      station.interactionBounds
-    ]);
+    const solidEquipment = equipment.map((station) => station.collisionBounds);
     if (player.vx !== 0) {
       for (const obstacle of solidEquipment) {
         if (rectanglesOverlap(getPlayerBounds(), obstacle)) {
@@ -1035,7 +1119,7 @@
     const x = (event.clientX - bounds.left) * WIDTH / bounds.width;
     const y = (event.clientY - bounds.top) * HEIGHT / bounds.height;
     const panelX = 1015;
-    const panelY = 132;
+    const panelY = level === 1 ? 132 : 430;
     if (x >= panelX + 150 && x <= panelX + 179 && y >= panelY + 48 && y <= panelY + 75) {
       adjustAirflow(nearby, -1);
     } else if (x >= panelX + 193 && x <= panelX + 222 && y >= panelY + 48 && y <= panelY + 75) {
