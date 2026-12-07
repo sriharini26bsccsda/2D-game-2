@@ -95,7 +95,13 @@
       requiredAngle: config.requiredAngle,
       name: config.name,
       shortName: config.shortName,
-      lane: config.lane || "ALL"
+      lane: config.lane || "ALL",
+      flywheelVel: 0,
+      alignmentEfficiency: 0,
+      torqueState: "NORMAL",
+      torqueTimer: 0,
+      dampened: false,
+      coilCharge: 0
     };
   }
 
@@ -658,6 +664,38 @@
 
   function isAligned(station) {
     return angleDifference(station.rotorAngle, station.requiredAngle) <= 10;
+  }
+
+  function getAlignmentEfficiency(station) {
+    if (!station) return 0;
+    if (isAligned(station)) return 1;
+    const diff = angleDifference(station.rotorAngle, station.requiredAngle);
+    const cosFactor = Math.max(0, Math.cos((diff * Math.PI) / 180));
+    return 0.18 + 0.72 * Math.pow(cosFactor, 1.35);
+  }
+
+  function updateStationPhysics(station, delta) {
+    const eff = getAlignmentEfficiency(station);
+    station.alignmentEfficiency = eff;
+    const baseTarget = station.active ? station.targetWindSpeed * eff : 0;
+
+    if (station.torqueState === "SPIKING") {
+      const config = LEVEL_CONFIGS[level];
+      const windDrop = (config.torqueSpikes && config.torqueSpikes.windDrop) || 0.35;
+      const dampedScale = station.dampened ? 0.3 : 1;
+      const spikeTarget = baseTarget * Math.max(0.15, 1 - windDrop * dampedScale);
+      station.flywheelVel += (spikeTarget - station.flywheelVel) * Math.min(1, delta * 5.2);
+      const backspinRate = station.dampened ? -1.4 : -6.5;
+      station.rotation += backspinRate * delta * 0.45;
+      station.windSpeed = Math.max(0, station.flywheelVel);
+      station.coilCharge = Math.min(1, station.coilCharge + delta * 4);
+    } else {
+      station.flywheelVel += (baseTarget - station.flywheelVel) * Math.min(1, delta * 3.6);
+      station.windSpeed = Math.max(0, station.flywheelVel);
+      station.rotation += station.windSpeed * delta * 0.24;
+      const targetCharge = station.active ? eff : 0.08;
+      station.coilCharge += (targetCharge - station.coilCharge) * Math.min(1, delta * 3);
+    }
   }
 
   function adjustRotor(station, amount) {
@@ -1914,9 +1952,10 @@
 
     const aligned = isAligned(nearby);
     const difference = Math.round(angleDifference(nearby.rotorAngle, nearby.requiredAngle));
+    const effPct = Math.round(getAlignmentEfficiency(nearby) * 100);
     ctx.fillStyle = aligned ? "#9dc98a" : "#d28b68";
     ctx.font = "700 9px Segoe UI, sans-serif";
-    ctx.fillText(aligned ? "ALIGNMENT  /  LOCKED" : `ALIGNMENT  /  ${difference}° OFF TARGET`, x + 13, y + 102);
+    ctx.fillText(aligned ? "ALIGNMENT  /  LOCKED (100%)" : `ALIGNMENT  /  ${difference}° OFF (${effPct}%)`, x + 13, y + 102);
     ctx.fillStyle = "#e3c782";
     ctx.font = "700 13px Segoe UI, sans-serif";
     ctx.fillText(`${Math.round(nearby.rotorAngle)}°  →  ${nearby.requiredAngle}°`, x + 13, y + 126);
@@ -2601,10 +2640,7 @@
     elapsed += delta;
     if (gameState === "playing") {
       equipment.forEach((station) => {
-        const alignmentEfficiency = isAligned(station) ? 1 : 0.35;
-        const measuredWindSpeed = station.active ? station.targetWindSpeed * alignmentEfficiency : 0;
-        station.windSpeed += (measuredWindSpeed - station.windSpeed) * Math.min(1, delta * 3);
-        station.rotation += station.windSpeed * delta * 0.22;
+        updateStationPhysics(station, delta);
       });
       movePlayer(delta);
       updateShadow(delta);
