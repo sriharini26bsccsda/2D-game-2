@@ -17,6 +17,7 @@
 
   const LEVEL_CONFIGS = window.DYNAMO_LEVELS;
   const particles = window.DynamoParticles;
+  const audio = window.DynamoAudio;
 
   const player = {
     x: 111,
@@ -2676,11 +2677,16 @@
   function onKeyDown(event) {
     const controlled = [
       "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space",
-      "KeyA", "KeyD", "KeyW", "KeyS", "KeyE", "KeyQ", "KeyR", "KeyZ", "KeyC", "KeyX",
+      "KeyA", "KeyD", "KeyW", "KeyS", "KeyE", "KeyQ", "KeyR", "KeyZ", "KeyC", "KeyX", "KeyM",
       "Enter", "Digit1", "Digit2"
     ];
     if (controlled.includes(event.code)) event.preventDefault();
     keys.add(event.code);
+
+    if (event.code === "KeyM" && !event.repeat && audio) {
+      audio.toggleMute();
+      return;
+    }
 
     if (event.code === "Digit1" && !event.repeat) {
       startLevel(1);
