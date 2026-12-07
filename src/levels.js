@@ -1,0 +1,183 @@
+(() => {
+  "use strict";
+
+  window.DYNAMO_LEVELS = {
+    1: {
+      title: "LEVEL 01",
+      subtitle: "THE TURBINE PIT",
+      pageTitle: "G0917: Dynamo Anemometer — Level 1",
+      difficulty: "GUIDED STARTER",
+      briefing: "Calm turbine pit: align cup rotors and equalize all three wind-speed gauges.",
+      timeLimit: 75,
+      playerStart: { x: 111, y: 488 },
+      torqueSpikes: {
+        enabled: false,
+        interval: 0,
+        warnDuration: 0,
+        spikeDuration: 0,
+        kickAngle: 0,
+        windDrop: 0,
+        simultaneousCount: 0
+      },
+      platforms: [
+        { x: 0, y: 608, w: 1280, h: 112, kind: "floor" },
+        { x: 62, y: 552, w: 307, h: 24 },
+        { x: 414, y: 497, w: 206, h: 22 },
+        { x: 681, y: 548, w: 234, h: 24 },
+        { x: 963, y: 476, w: 250, h: 22 },
+        { x: 1002, y: 357, w: 147, h: 20 }
+      ],
+      towers: [
+        { x: 185, y: 282, w: 131, h: 267 },
+        { x: 620, y: 265, w: 137, h: 284 },
+        { x: 1031, y: 235, w: 142, h: 314 }
+      ],
+      towerSettings: [
+        { targetWindSpeed: 8, requiredAngle: 40 },
+        { targetWindSpeed: 12, requiredAngle: 140 },
+        { targetWindSpeed: 16, requiredAngle: 270 }
+      ],
+      standaloneRotors: [],
+      bulkheads: [],
+      calibrationGroups: [
+        { name: "ALL TOWERS", stationIndexes: [0, 1, 2], targetWindSpeed: null, deadline: 75, progress: 0 }
+      ],
+      coilAssemblies: [
+        { x: 279, y: 393, scale: 0.94, stationIndex: 0 },
+        { x: 770, y: 399, scale: 0.75, stationIndex: 1 },
+        { x: 1115, y: 304, scale: 0.58, stationIndex: 2 }
+      ],
+      flywheels: [],
+      beltDrives: [],
+      pistons: [],
+      pipeFlows: [
+        { x1: 60, y1: 107, x2: 1220, y2: 107, speed: 36 },
+        { x1: 350, y1: 178, x2: 990, y2: 178, speed: 28 }
+      ],
+      intakeStreams: [
+        { x: 250, topY: 548, bottomY: 585, width: 18, stationIndex: 0 },
+        { x: 688, topY: 548, bottomY: 585, width: 18, stationIndex: 1 },
+        { x: 1102, topY: 548, bottomY: 585, width: 18, stationIndex: 2 }
+      ]
+    },
+    2: {
+      title: "LEVEL 02",
+      subtitle: "TWIN-LANE CHAMBER",
+      pageTitle: "G0917: Dynamo Anemometer — Level 2",
+      difficulty: "MEDIUM",
+      briefing: "Equalize split-lane arrays while dodging the 3s echo and backspin torque spikes.",
+      timeLimit: 100,
+      playerStart: { x: 44, y: 548 },
+      torqueSpikes: {
+        enabled: true,
+        interval: 11.5,
+        warnDuration: 2.6,
+        spikeDuration: 1.6,
+        kickAngle: 30,
+        windDrop: 0.35,
+        simultaneousCount: 1
+      },
+      platforms: [
+        { x: 0, y: 608, w: 1280, h: 112, kind: "floor" },
+        { x: 18, y: 542, w: 86, h: 18, lane: "lower" },
+        { x: 24, y: 474, w: 82, h: 18, lane: "lower" },
+        { x: 30, y: 406, w: 84, h: 18, lane: "lower" },
+        { x: 256, y: 542, w: 88, h: 18, lane: "lower" },
+        { x: 455, y: 544, w: 118, h: 20, lane: "riser" },
+        { x: 475, y: 482, w: 112, h: 20, lane: "riser" },
+        { x: 480, y: 420, w: 108, h: 20, lane: "riser" },
+        { x: 590, y: 360, w: 585, h: 22, lane: "upper", hasRail: true, solid: true },
+        { x: 350, y: 312, w: 185, h: 18, lane: "upper", hasRail: true },
+        { x: 115, y: 312, w: 175, h: 18, lane: "upper", hasRail: true },
+        { x: 838, y: 286, w: 138, h: 18, lane: "upper", hasRail: true },
+        { x: 735, y: 542, w: 175, h: 20, lane: "lower" },
+        { x: 945, y: 482, w: 150, h: 20, lane: "riser" },
+        { x: 1150, y: 420, w: 118, h: 20, lane: "riser" }
+      ],
+      bulkheads: [
+        { x: 590, y: 382, w: 22, h: 226 }
+      ],
+      towers: [
+        { x: 118, y: 342, w: 124, h: 194, laneFloor: 608 },
+        { x: 356, y: 342, w: 124, h: 194, laneFloor: 608 },
+        { x: 695, y: 146, w: 126, h: 140, laneFloor: 360 },
+        { x: 1025, y: 146, w: 132, h: 140, laneFloor: 360 }
+      ],
+      towerSettings: [
+        { targetWindSpeed: 9, requiredAngle: 60, interactionY: 520, shortName: "T1", lane: "LOWER" },
+        { targetWindSpeed: 15, requiredAngle: 150, interactionY: 520, shortName: "T2", lane: "LOWER" },
+        { targetWindSpeed: 16, requiredAngle: 240, interactionY: 270, shortName: "T3", lane: "UPPER" },
+        { targetWindSpeed: 21, requiredAngle: 330, interactionY: 270, shortName: "T4", lane: "UPPER" }
+      ],
+      standaloneRotors: [
+        {
+          name: "ROTOR 05",
+          shortName: "R5",
+          lane: "LOWER",
+          x: 842,
+          y: 542,
+          interactionBounds: { x: 758, y: 498, w: 30, h: 42 },
+          gaugePos: { x: 888, y: 496 },
+          targetWindSpeed: 10,
+          requiredAngle: 210
+        },
+        {
+          name: "ROTOR 06",
+          shortName: "R6",
+          lane: "UPPER",
+          x: 924,
+          y: 286,
+          interactionBounds: { x: 850, y: 242, w: 30, h: 42 },
+          gaugePos: { x: 960, y: 242 },
+          targetWindSpeed: 15,
+          requiredAngle: 30
+        }
+      ],
+      calibrationGroups: [
+        { name: "LOWER LANE", stationIndexes: [0, 1, 4], targetWindSpeed: 12, deadline: 80, progress: 0 },
+        { name: "UPPER LANE", stationIndexes: [2, 3, 5], targetWindSpeed: 18, deadline: 100, progress: 0 }
+      ],
+      coilAssemblies: [
+        { x: 272, y: 416, scale: 0.88, stationIndex: 0 },
+        { x: 498, y: 392, scale: 0.62, stationIndex: 1 },
+        { x: 642, y: 492, scale: 0.68, stationIndex: 4 },
+        { x: 985, y: 526, scale: 0.72, stationIndex: 4 },
+        { x: 882, y: 174, scale: 0.56, stationIndex: 2 },
+        { x: 1205, y: 224, scale: 0.54, stationIndex: 3 }
+      ],
+      flywheels: [
+        { x: 294, y: 495, r: 28, dir: 1, stationIndex: 0 },
+        { x: 562, y: 378, r: 24, dir: -1, stationIndex: 1 },
+        { x: 702, y: 472, r: 29, dir: 1, stationIndex: 4 },
+        { x: 1068, y: 545, r: 30, dir: -1, stationIndex: 4 },
+        { x: 1185, y: 486, r: 23, dir: 1, stationIndex: 3 },
+        { x: 944, y: 194, r: 22, dir: -1, stationIndex: 5 }
+      ],
+      beltDrives: [
+        { x1: 240, y1: 495, r1: 18, x2: 294, y2: 495, r2: 28, stationIndex: 0 },
+        { x1: 642, y1: 520, r1: 16, x2: 702, y2: 472, r2: 29, stationIndex: 4 },
+        { x1: 985, y1: 545, r1: 18, x2: 1068, y2: 545, r2: 30, stationIndex: 4 },
+        { x1: 882, y1: 194, r1: 14, x2: 944, y2: 194, r2: 22, stationIndex: 5 }
+      ],
+      pistons: [
+        { x: 648, y: 416, height: 118, phase: 0, stationIndex: 0 },
+        { x: 896, y: 392, height: 116, phase: 1.8, stationIndex: 4 },
+        { x: 1218, y: 446, height: 112, phase: 3.1, stationIndex: 3 },
+        { x: 432, y: 212, height: 88, phase: 0.9, stationIndex: 2 }
+      ],
+      pipeFlows: [
+        { x1: 45, y1: 107, x2: 1235, y2: 107, speed: 44 },
+        { x1: 335, y1: 178, x2: 1005, y2: 178, speed: 34 },
+        { x1: 449, y1: 188, x2: 449, y2: 330, vertical: true, speed: 30 },
+        { x1: 1015, y1: 122, x2: 1015, y2: 220, vertical: true, speed: 36 },
+        { x1: 616, y1: 372, x2: 1265, y2: 372, speed: 42 }
+      ],
+      intakeStreams: [
+        { x: 180, topY: 536, bottomY: 585, width: 22, stationIndex: 0 },
+        { x: 418, topY: 536, bottomY: 585, width: 22, stationIndex: 1 },
+        { x: 758, topY: 286, bottomY: 360, width: 16, stationIndex: 2 },
+        { x: 1091, topY: 286, bottomY: 360, width: 16, stationIndex: 3 }
+      ]
+    }
+  };
+})();
