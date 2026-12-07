@@ -6,19 +6,170 @@
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
   const keys = new Set();
-  const levelOnePlatforms = [
-    { x: 0, y: 608, w: 1280, h: 112, kind: "floor" },
-    { x: 62, y: 552, w: 307, h: 24 },
-    { x: 414, y: 497, w: 206, h: 22 },
-    { x: 681, y: 548, w: 234, h: 24 },
-    { x: 963, y: 476, w: 250, h: 22 },
-    { x: 1002, y: 357, w: 147, h: 20 }
-  ];
-  const levelOneTowers = [
-    { x: 185, y: 282, w: 131, h: 267 },
-    { x: 620, y: 265, w: 137, h: 284 },
-    { x: 1031, y: 235, w: 142, h: 314 }
-  ];
+
+  const calibrationDuration = 3;
+  const generatorActivationDuration = 3;
+  const windTolerance = 0.5;
+
+  const LEVEL_CONFIGS = {
+    1: {
+      title: "LEVEL 01",
+      subtitle: "THE TURBINE PIT",
+      pageTitle: "Hydro Station — Level 1",
+      playerStart: { x: 111, y: 488 },
+      platforms: [
+        { x: 0, y: 608, w: 1280, h: 112, kind: "floor" },
+        { x: 62, y: 552, w: 307, h: 24 },
+        { x: 414, y: 497, w: 206, h: 22 },
+        { x: 681, y: 548, w: 234, h: 24 },
+        { x: 963, y: 476, w: 250, h: 22 },
+        { x: 1002, y: 357, w: 147, h: 20 }
+      ],
+      towers: [
+        { x: 185, y: 282, w: 131, h: 267 },
+        { x: 620, y: 265, w: 137, h: 284 },
+        { x: 1031, y: 235, w: 142, h: 314 }
+      ],
+      towerSettings: [
+        { targetWindSpeed: 8, requiredAngle: 40 },
+        { targetWindSpeed: 12, requiredAngle: 140 },
+        { targetWindSpeed: 16, requiredAngle: 270 }
+      ],
+      standaloneRotors: [],
+      calibrationGroups: [
+        { name: "ALL TOWERS", stationIndexes: [0, 1, 2], targetWindSpeed: null, progress: 0 }
+      ],
+      coilAssemblies: [
+        { x: 279, y: 393, scale: 0.94, stationIndex: 0 },
+        { x: 770, y: 399, scale: 0.75, stationIndex: 1 },
+        { x: 1115, y: 304, scale: 0.58, stationIndex: 2 }
+      ],
+      flywheels: [],
+      beltDrives: [],
+      pistons: [],
+      pipeFlows: [
+        { x1: 60, y1: 107, x2: 1220, y2: 107, speed: 36 },
+        { x1: 350, y1: 178, x2: 990, y2: 178, speed: 28 }
+      ],
+      intakeStreams: [
+        { x: 250, topY: 548, bottomY: 585, width: 18, stationIndex: 0 },
+        { x: 688, topY: 548, bottomY: 585, width: 18, stationIndex: 1 },
+        { x: 1102, topY: 548, bottomY: 585, width: 18, stationIndex: 2 }
+      ]
+    },
+    2: {
+      title: "LEVEL 02",
+      subtitle: "TWIN-LANE CHAMBER",
+      pageTitle: "Hydro Station — Level 2",
+      playerStart: { x: 44, y: 548 },
+      platforms: [
+        // Lower service floor
+        { x: 0, y: 608, w: 1280, h: 112, kind: "floor" },
+        // West tower service stack (interconnects lower lane -> T1/T2 tops -> upper-west bridge)
+        { x: 18, y: 542, w: 86, h: 18, lane: "lower" },
+        { x: 24, y: 474, w: 82, h: 18, lane: "lower" },
+        { x: 30, y: 406, w: 84, h: 18, lane: "lower" },
+        { x: 256, y: 542, w: 88, h: 18, lane: "lower" },
+        // West central riser steps (Lower -> Upper Transfer Lane)
+        { x: 486, y: 544, w: 118, h: 20, lane: "riser" },
+        { x: 520, y: 482, w: 120, h: 20, lane: "riser" },
+        { x: 554, y: 420, w: 116, h: 20, lane: "riser" },
+        // Upper Transfer Lane main deck
+        { x: 605, y: 360, w: 675, h: 22, lane: "upper", hasRail: true },
+        // Upper-West crossover catwalk bridges above T1 and T2
+        { x: 350, y: 312, w: 185, h: 18, lane: "upper", hasRail: true },
+        { x: 115, y: 312, w: 175, h: 18, lane: "upper", hasRail: true },
+        // Upper-Mid relay catwalk (houses ROTOR 06 between T3 and T4)
+        { x: 838, y: 286, w: 138, h: 18, lane: "upper", hasRail: true },
+        // East under-deck stepway (interconnects Lower-East Coupler Bay <-> Upper Transfer Lane)
+        { x: 735, y: 542, w: 175, h: 20, lane: "lower" },
+        { x: 945, y: 482, w: 150, h: 20, lane: "riser" },
+        { x: 1125, y: 420, w: 138, h: 20, lane: "riser" }
+      ],
+      towers: [
+        { x: 118, y: 342, w: 124, h: 194, laneFloor: 608 },
+        { x: 356, y: 342, w: 124, h: 194, laneFloor: 608 },
+        { x: 695, y: 146, w: 126, h: 140, laneFloor: 360 },
+        { x: 1025, y: 146, w: 132, h: 140, laneFloor: 360 }
+      ],
+      towerSettings: [
+        { targetWindSpeed: 9, requiredAngle: 60, interactionY: 520, shortName: "T1", lane: "LOWER" },
+        { targetWindSpeed: 15, requiredAngle: 150, interactionY: 520, shortName: "T2", lane: "LOWER" },
+        { targetWindSpeed: 16, requiredAngle: 240, interactionY: 270, shortName: "T3", lane: "UPPER" },
+        { targetWindSpeed: 21, requiredAngle: 330, interactionY: 270, shortName: "T4", lane: "UPPER" }
+      ],
+      standaloneRotors: [
+        {
+          name: "ROTOR 05",
+          shortName: "R5",
+          lane: "LOWER",
+          x: 842,
+          y: 542,
+          interactionBounds: { x: 758, y: 498, w: 30, h: 42 },
+          gaugePos: { x: 888, y: 496 },
+          targetWindSpeed: 10,
+          requiredAngle: 210
+        },
+        {
+          name: "ROTOR 06",
+          shortName: "R6",
+          lane: "UPPER",
+          x: 924,
+          y: 286,
+          interactionBounds: { x: 850, y: 242, w: 30, h: 42 },
+          gaugePos: { x: 960, y: 242 },
+          targetWindSpeed: 15,
+          requiredAngle: 30
+        }
+      ],
+      calibrationGroups: [
+        { name: "LOWER LANE", stationIndexes: [0, 1, 4], targetWindSpeed: 12, progress: 0 },
+        { name: "UPPER LANE", stationIndexes: [2, 3, 5], targetWindSpeed: 18, progress: 0 }
+      ],
+      coilAssemblies: [
+        { x: 272, y: 416, scale: 0.88, stationIndex: 0 },
+        { x: 498, y: 392, scale: 0.62, stationIndex: 1 },
+        { x: 642, y: 492, scale: 0.68, stationIndex: 4 },
+        { x: 985, y: 526, scale: 0.72, stationIndex: 4 },
+        { x: 882, y: 174, scale: 0.56, stationIndex: 2 },
+        { x: 1205, y: 224, scale: 0.54, stationIndex: 3 }
+      ],
+      flywheels: [
+        { x: 294, y: 495, r: 28, dir: 1, stationIndex: 0 },
+        { x: 562, y: 378, r: 24, dir: -1, stationIndex: 1 },
+        { x: 702, y: 472, r: 29, dir: 1, stationIndex: 4 },
+        { x: 1068, y: 545, r: 30, dir: -1, stationIndex: 4 },
+        { x: 1185, y: 486, r: 23, dir: 1, stationIndex: 3 },
+        { x: 944, y: 194, r: 22, dir: -1, stationIndex: 5 }
+      ],
+      beltDrives: [
+        { x1: 240, y1: 495, r1: 18, x2: 294, y2: 495, r2: 28, stationIndex: 0 },
+        { x1: 642, y1: 520, r1: 16, x2: 702, y2: 472, r2: 29, stationIndex: 4 },
+        { x1: 985, y1: 545, r1: 18, x2: 1068, y2: 545, r2: 30, stationIndex: 4 },
+        { x1: 882, y1: 194, r1: 14, x2: 944, y2: 194, r2: 22, stationIndex: 5 }
+      ],
+      pistons: [
+        { x: 648, y: 416, height: 118, phase: 0, stationIndex: 0 },
+        { x: 896, y: 392, height: 116, phase: 1.8, stationIndex: 4 },
+        { x: 1218, y: 446, height: 112, phase: 3.1, stationIndex: 3 },
+        { x: 432, y: 212, height: 88, phase: 0.9, stationIndex: 2 }
+      ],
+      pipeFlows: [
+        { x1: 45, y1: 107, x2: 1235, y2: 107, speed: 44 },
+        { x1: 335, y1: 178, x2: 1005, y2: 178, speed: 34 },
+        { x1: 449, y1: 188, x2: 449, y2: 330, vertical: true, speed: 30 },
+        { x1: 1015, y1: 122, x2: 1015, y2: 220, vertical: true, speed: 36 },
+        { x1: 616, y1: 372, x2: 1265, y2: 372, speed: 42 }
+      ],
+      intakeStreams: [
+        { x: 180, topY: 536, bottomY: 585, width: 22, stationIndex: 0 },
+        { x: 418, topY: 536, bottomY: 585, width: 22, stationIndex: 1 },
+        { x: 758, topY: 286, bottomY: 360, width: 16, stationIndex: 2 },
+        { x: 1091, topY: 286, bottomY: 360, width: 16, stationIndex: 3 }
+      ]
+    }
+  };
+
   const player = {
     x: 111,
     y: 488,
@@ -29,28 +180,47 @@
     speed: 245,
     jump: 570,
     grounded: false,
-    facing: 1
+    facing: 1,
+    dropThroughTimer: 0
   };
-  const levelTwoPlatforms = [
-    { x: 0, y: 608, w: 1280, h: 112, kind: "floor" },
-    { x: 490, y: 548, w: 150, h: 22 },
-    { x: 530, y: 488, w: 145, h: 22 },
-    { x: 570, y: 428, w: 145, h: 22 },
-    { x: 620, y: 360, w: 660, h: 22 }
-  ];
-  const levelTwoTowers = [
-    { x: 135, y: 340, w: 120, h: 195 },
-    { x: 365, y: 340, w: 120, h: 195 },
-    { x: 720, y: 145, w: 120, h: 135 },
-    { x: 1035, y: 145, w: 130, h: 135 }
-  ];
-  let platforms = levelOnePlatforms;
-  let turbineTowers = levelOneTowers;
 
-  function createEquipment(towers, settings) {
-    return towers.map((tower, index) => {
-      const setting = settings[index];
-      return {
+  let level = 1;
+  let platforms = [];
+  let turbineTowers = [];
+  let equipment = [];
+  let calibrationGroups = [];
+  let lastTime = 0;
+  let elapsed = 0;
+  let calibrationProgress = 0;
+  let lastCalibrationReady = false;
+  let gameState = "playing";
+  let generatorActivationTime = 0;
+
+  function createStation(config) {
+    return {
+      kind: config.kind,
+      x: config.x,
+      y: config.y,
+      collisionBounds: config.collisionBounds || null,
+      interactionBounds: config.interactionBounds,
+      gaugePos: config.gaugePos || null,
+      active: true,
+      targetWindSpeed: config.targetWindSpeed,
+      windSpeed: 0,
+      rotation: 0,
+      rotorAngle: 0,
+      requiredAngle: config.requiredAngle,
+      name: config.name,
+      shortName: config.shortName,
+      lane: config.lane || "ALL"
+    };
+  }
+
+  function buildLevelEquipment(config) {
+    const towerStations = config.towers.map((tower, index) => {
+      const setting = config.towerSettings[index];
+      return createStation({
+        kind: "tower",
         x: tower.x + tower.w / 2,
         y: tower.y + tower.h - 39,
         collisionBounds: tower,
@@ -60,35 +230,56 @@
           w: 30,
           h: 42
         },
-        active: true,
         targetWindSpeed: setting.targetWindSpeed,
-        windSpeed: 0,
-        rotation: 0,
-        rotorAngle: 0,
         requiredAngle: setting.requiredAngle,
-        name: `TURBINE 0${index + 1}`
-      };
+        name: `TURBINE 0${index + 1}`,
+        shortName: setting.shortName || `T${index + 1}`,
+        lane: setting.lane || "ALL"
+      });
     });
+
+    const rotorStations = config.standaloneRotors.map((rotor) => createStation({
+      kind: "rotor",
+      x: rotor.x,
+      y: rotor.y,
+      collisionBounds: null,
+      interactionBounds: rotor.interactionBounds,
+      gaugePos: rotor.gaugePos,
+      targetWindSpeed: rotor.targetWindSpeed,
+      requiredAngle: rotor.requiredAngle,
+      name: rotor.name,
+      shortName: rotor.shortName,
+      lane: rotor.lane
+    }));
+
+    return [...towerStations, ...rotorStations];
   }
 
-  let equipment = createEquipment(levelOneTowers, [
-    { targetWindSpeed: 8, requiredAngle: 40 },
-    { targetWindSpeed: 12, requiredAngle: 140 },
-    { targetWindSpeed: 16, requiredAngle: 270 }
-  ]);
-  let calibrationGroups = [
-    { name: "ALL TOWERS", stationIndexes: [0, 1, 2], targetWindSpeed: null, progress: 0 }
-  ];
-  let lastTime = 0;
-  let elapsed = 0;
-  let calibrationProgress = 0;
-  let lastCalibrationReady = false;
-  let gameState = "playing";
-  let generatorActivationTime = 0;
-  let level = 1;
-  const calibrationDuration = 3;
-  const generatorActivationDuration = 3;
-  const windTolerance = 0.5;
+  function startLevel(targetLevel) {
+    const config = LEVEL_CONFIGS[targetLevel] || LEVEL_CONFIGS[1];
+    level = targetLevel;
+    gameState = "playing";
+    calibrationProgress = 0;
+    lastCalibrationReady = false;
+    generatorActivationTime = 0;
+    platforms = config.platforms;
+    turbineTowers = config.towers;
+    equipment = buildLevelEquipment(config);
+    calibrationGroups = config.calibrationGroups.map((group) => ({
+      ...group,
+      stationIndexes: [...group.stationIndexes],
+      progress: 0
+    }));
+    player.x = config.playerStart.x;
+    player.y = config.playerStart.y;
+    player.vx = 0;
+    player.vy = 0;
+    player.grounded = false;
+    player.facing = 1;
+    player.dropThroughTimer = 0;
+    keys.clear();
+    document.title = config.pageTitle;
+  }
 
   function resizeCanvas() {
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -120,7 +311,31 @@
     ctx.stroke();
   }
 
+  function drawBolt(x, y) {
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = "#c3ae7c";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, 1, 0, Math.PI * 2);
+    ctx.fillStyle = "#545b4e";
+    ctx.fill();
+  }
+
+  function getStationPower(stationIndex) {
+    const station = equipment[stationIndex];
+    if (!station || !station.active) return 0;
+    return Math.min(1, station.windSpeed / 20);
+  }
+
+  function getStationRotation(stationIndex, dir = 1) {
+    const station = equipment[stationIndex];
+    if (!station) return elapsed * 0.6 * dir;
+    return station.rotation * dir;
+  }
+
   function drawBackground() {
+    const config = LEVEL_CONFIGS[level];
     const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
     sky.addColorStop(0, "#15232c");
     sky.addColorStop(0.52, "#26363a");
@@ -150,17 +365,33 @@
     line(0, 445, WIDTH, 445, "rgba(150, 170, 156, 0.13)", 4);
 
     drawWindows();
+    drawOverheadCrane();
+    drawIntakeStreams(config.intakeStreams);
+    drawBeltDrives(config.beltDrives);
     drawTurbineTowers();
-    drawOverheadPipes();
-    drawCoilAssembly(279, 393, 0.94);
-    drawCoilAssembly(770, 399, 0.75);
-    drawCoilAssembly(1115, 304, 0.58);
-    if (level === 2) {
-      drawCoilAssembly(548, 298, 0.57);
-      drawCoilAssembly(936, 469, 0.62);
-      drawFlywheel(573, 394, 27, elapsed * 1.1);
-      drawFlywheel(944, 405, 24, -elapsed * 0.85);
-    }
+    drawOverheadPipes(config.pipeFlows);
+
+    config.coilAssemblies.forEach((coil, index) => {
+      const station = equipment[coil.stationIndex];
+      const energize = station && station.active ? (isAligned(station) ? 1 : 0.4) : 0.08;
+      drawCoilAssembly(coil.x, coil.y, coil.scale, energize, elapsed * 3.4 + index * 1.1);
+    });
+
+    config.flywheels.forEach((wheel) => {
+      drawFlywheel(wheel.x, wheel.y, wheel.r, getStationRotation(wheel.stationIndex, wheel.dir));
+    });
+
+    config.pistons.forEach((piston) => {
+      drawHydraulicPiston(
+        piston.x,
+        piston.y,
+        piston.height,
+        piston.phase,
+        getStationPower(piston.stationIndex)
+      );
+    });
+
+    drawStandaloneRotorStations();
     drawGauges();
     drawWaterPit();
     drawForegroundStructure();
@@ -183,20 +414,164 @@
     });
   }
 
+  function drawOverheadCrane() {
+    const railY = 34;
+    const travel = level === 2
+      ? 640 + Math.sin(elapsed * 0.24) * 410
+      : 640 + Math.sin(elapsed * 0.16) * 280;
+    const sway = Math.cos(elapsed * 0.48) * 3;
+
+    // Trolley carriage on upper girder
+    roundedRect(travel - 24, railY, 48, 14, 3, "#3b4946", "#8d9884");
+    drawBolt(travel - 15, railY + 7);
+    drawBolt(travel + 15, railY + 7);
+    ctx.fillStyle = "#d8a45e";
+    ctx.beginPath();
+    ctx.arc(travel, railY + 7, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Suspended hoist cable & pulley block
+    const hookY = level === 2 ? 78 : 70;
+    line(travel - 7, railY + 14, travel - 7 + sway, hookY, "#7b897e", 2);
+    line(travel + 7, railY + 14, travel + 7 + sway, hookY, "#7b897e", 2);
+    roundedRect(travel - 11 + sway, hookY, 22, 10, 3, "#54625c", "#c3ae7c");
+    ctx.beginPath();
+    ctx.arc(travel + sway, hookY + 14, 5, 0, Math.PI * 1.4);
+    ctx.strokeStyle = "#d4b97e";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
+
+  function drawIntakeStreams(streams) {
+    streams.forEach((stream, index) => {
+      const station = equipment[stream.stationIndex];
+      const activeRatio = station && station.active ? 0.35 + Math.min(0.65, station.windSpeed / 22) : 0.12;
+      const w = stream.width;
+      const x = stream.x - w / 2;
+      const h = stream.bottomY - stream.topY;
+
+      ctx.save();
+      ctx.fillStyle = `rgba(54, 106, 104, ${0.22 + activeRatio * 0.25})`;
+      ctx.fillRect(x, stream.topY, w, h);
+
+      // Animated falling water streaks
+      for (let i = 0; i < 5; i += 1) {
+        const streakX = x + 3 + (i * (w - 6)) / 4;
+        const offset = (elapsed * (55 + activeRatio * 95) + i * 19 + index * 11) % h;
+        const segLen = 10 + (i % 3) * 5;
+        const yStart = stream.topY + offset;
+        const yEnd = Math.min(stream.bottomY, yStart + segLen);
+        line(streakX, yStart, streakX, yEnd, `rgba(147, 202, 187, ${0.25 + activeRatio * 0.35})`, 1.5);
+      }
+
+      // Splash foam at base
+      const splashRadius = 6 + Math.sin(elapsed * 7 + index) * 2;
+      ctx.beginPath();
+      ctx.ellipse(stream.x, stream.bottomY, w * 0.72 + splashRadius * 0.3, 3.5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(155, 206, 191, ${0.24 + activeRatio * 0.24})`;
+      ctx.fill();
+      ctx.restore();
+    });
+  }
+
+  function drawBeltDrives(drives) {
+    drives.forEach((drive) => {
+      const rotation = getStationRotation(drive.stationIndex, 1);
+      ctx.save();
+      ctx.strokeStyle = "#1b2628";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(drive.x1, drive.y1 - drive.r1);
+      ctx.lineTo(drive.x2, drive.y2 - drive.r2);
+      ctx.moveTo(drive.x1, drive.y1 + drive.r1);
+      ctx.lineTo(drive.x2, drive.y2 + drive.r2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#7a8574";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(drive.x1, drive.y1 - drive.r1);
+      ctx.lineTo(drive.x2, drive.y2 - drive.r2);
+      ctx.moveTo(drive.x1, drive.y1 + drive.r1);
+      ctx.lineTo(drive.x2, drive.y2 + drive.r2);
+      ctx.stroke();
+
+      // Animated belt rivets along upper and lower belt span
+      const phase = ((rotation * 14) % 1 + 1) % 1;
+      for (let i = 0; i < 4; i += 1) {
+        const tTop = (i / 4 + phase) % 1;
+        const tBot = (i / 4 - phase + 1) % 1;
+        ctx.fillStyle = "#c9b37c";
+        ctx.fillRect(
+          drive.x1 + (drive.x2 - drive.x1) * tTop - 1.5,
+          drive.y1 - drive.r1 + (drive.y2 - drive.r2 - (drive.y1 - drive.r1)) * tTop - 1.5,
+          3,
+          3
+        );
+        ctx.fillRect(
+          drive.x1 + (drive.x2 - drive.x1) * tBot - 1.5,
+          drive.y1 + drive.r1 + (drive.y2 + drive.r2 - (drive.y1 + drive.r1)) * tBot - 1.5,
+          3,
+          3
+        );
+      }
+
+      // Small pulley wheel at x1, y1
+      drawFlywheel(drive.x1, drive.y1, drive.r1, rotation * (drive.r2 / Math.max(drive.r1, 1)));
+      ctx.restore();
+    });
+  }
+
+  function drawHydraulicPiston(x, y, height, phase, powerRatio) {
+    const speed = 1.6 + powerRatio * 4.4;
+    const stroke = (Math.sin(elapsed * speed + phase) * 0.5 + 0.5) * 20;
+    const housingH = height * 0.56;
+
+    ctx.save();
+    // Outer cylinder sleeve
+    roundedRect(x - 10, y, 20, housingH, 3, "#273536", "#6c7a6e");
+    ctx.fillStyle = "#9b8459";
+    ctx.fillRect(x - 12, y + 6, 24, 5);
+    ctx.fillRect(x - 12, y + housingH - 10, 24, 5);
+
+    // Reciprocating chrome shaft
+    const rodTop = y + housingH - 4 + stroke;
+    const rodBottom = y + height;
+    ctx.fillStyle = "#a6b3aa";
+    ctx.fillRect(x - 4, rodTop, 8, Math.max(8, rodBottom - rodTop));
+    ctx.fillStyle = "#e1c47b";
+    ctx.fillRect(x - 2, rodTop, 2, Math.max(8, rodBottom - rodTop));
+
+    // Anchor collar + steam puff on top stroke
+    roundedRect(x - 11, rodBottom - 8, 22, 9, 2, "#394745", "#8a9481");
+    if (stroke < 4 && powerRatio > 0.1) {
+      const puffAlpha = (1 - stroke / 4) * 0.25;
+      ctx.fillStyle = `rgba(176, 206, 198, ${puffAlpha})`;
+      ctx.beginPath();
+      ctx.arc(x - 12 - stroke * 2, y + housingH - 6, 4 + stroke, 0, Math.PI * 2);
+      ctx.arc(x + 12 + stroke * 2, y + housingH - 6, 4 + stroke, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawTurbineTowers() {
+    const nearby = getNearbyEquipment();
     turbineTowers.forEach((tower, index) => {
       const { x, y, w, h } = tower;
+      const turbine = equipment[index];
+      const aligned = isAligned(turbine);
       const metal = ctx.createLinearGradient(x, y, x + w, y);
       metal.addColorStop(0, "#303d3b");
       metal.addColorStop(0.22, "#657064");
       metal.addColorStop(0.5, "#313e3d");
       metal.addColorStop(0.82, "#59645a");
       metal.addColorStop(1, "#293738");
-      roundedRect(x, y, w, h, 8, metal, "#859081");
+      roundedRect(x, y, w, h, 8, metal, nearby === turbine ? "#e1c47b" : "#859081");
 
       ctx.fillStyle = "rgba(14, 24, 27, 0.62)";
       ctx.fillRect(x + 13, y + 29, w - 26, h - 43);
-      ctx.fillStyle = index === 1 ? "#ae7545" : "#77836f";
+      ctx.fillStyle = aligned && turbine.active ? "#75a26d" : (index % 2 ? "#ae7545" : "#77836f");
       ctx.fillRect(x + 11, y + 15, w - 22, 7);
       ctx.fillStyle = "#263332";
       ctx.fillRect(x + 20, y + 42, w - 40, h - 70);
@@ -205,7 +580,6 @@
       ctx.strokeRect(x + 25, y + 47, w - 50, h - 80);
 
       const wheelY = y + h - 75;
-      const turbine = equipment[index];
       drawCupRotor(x + w / 2, y + 80, 20, turbine);
       drawFlywheel(
         x + w / 2,
@@ -214,14 +588,22 @@
         turbine.rotation * (index % 2 ? -1 : 1)
       );
       if (turbine.active) {
-        ctx.fillStyle = "rgba(224, 179, 99, 0.2)";
+        ctx.fillStyle = aligned ? "rgba(157, 201, 138, 0.28)" : "rgba(224, 179, 99, 0.2)";
         ctx.beginPath();
         ctx.arc(x + w / 2, wheelY, 8, 0, Math.PI * 2);
         ctx.fill();
       }
-      drawEquipmentConsole(turbine, turbine.interactionBounds.x, turbine.interactionBounds.y);
+      drawEquipmentConsole(turbine, turbine.interactionBounds.x, turbine.interactionBounds.y, nearby === turbine);
+
+      // Station tag badge on casing
       ctx.fillStyle = "#1a292b";
       ctx.fillRect(x + 32, y + h - 23, w - 64, 15);
+      ctx.fillStyle = aligned && turbine.active ? "#a6cf92" : "#d9be83";
+      ctx.font = "700 9px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(turbine.shortName, x + w / 2, y + h - 12);
+      ctx.textAlign = "left";
+
       for (let bolt = 0; bolt < 4; bolt += 1) {
         drawBolt(x + 13 + bolt * (w - 26) / 3, y + 12);
         drawBolt(x + 13 + bolt * (w - 26) / 3, y + h - 12);
@@ -245,13 +627,44 @@
     });
   }
 
-  function drawEquipmentConsole(station, x, y) {
-    roundedRect(x, y, 30, 42, 4, "#263332", "#859080");
+  function drawStandaloneRotorStations() {
+    const nearby = getNearbyEquipment();
+    equipment.forEach((station) => {
+      if (station.kind !== "rotor") return;
+      const { x, y } = station;
+      const aligned = isAligned(station);
+      const isNearby = nearby === station;
+
+      // Pedestal frame & twin coil core mounted on platform
+      roundedRect(x - 36, y - 56, 72, 56, 6, "#253334", isNearby ? "#e1c47b" : "#808e7e");
+      ctx.fillStyle = "#172325";
+      ctx.fillRect(x - 28, y - 48, 56, 40);
+      drawCoilAssembly(x, y - 34, 0.36, station.active ? (aligned ? 1 : 0.45) : 0.1, elapsed * 4);
+
+      // Mounted flywheel & cup rotor head
+      drawFlywheel(x - 16, y - 24, 15, station.rotation);
+      drawCupRotor(x + 8, y - 72, 16, station);
+
+      // Status nameplate
+      roundedRect(x - 24, y - 14, 48, 12, 3, "#1a282a", "#6e7d70");
+      ctx.fillStyle = aligned && station.active ? "#a6cf92" : "#e1c47b";
+      ctx.font = "700 8px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(station.shortName, x, y - 5);
+      ctx.textAlign = "left";
+
+      drawEquipmentConsole(station, station.interactionBounds.x, station.interactionBounds.y, isNearby);
+    });
+  }
+
+  function drawEquipmentConsole(station, x, y, highlighted) {
+    roundedRect(x, y, 30, 42, 4, "#263332", highlighted ? "#e6c97e" : "#859080");
     ctx.fillStyle = "#52625a";
     ctx.fillRect(x + 4, y + 5, 22, 16);
-    ctx.fillStyle = station.active ? "#9dc98a" : "#c98768";
+    const aligned = isAligned(station);
+    ctx.fillStyle = !station.active ? "#c98768" : (aligned ? "#9dc98a" : "#e1c47b");
     ctx.beginPath();
-    ctx.arc(x + 15, y + 12, 3, 0, Math.PI * 2);
+    ctx.arc(x + 15, y + 12, 3.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#9c865f";
     ctx.fillRect(x + 5, y + 26, 20, 3);
@@ -335,18 +748,18 @@
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.fillStyle = "#253333";
     ctx.fill();
-    ctx.lineWidth = 5;
+    ctx.lineWidth = Math.max(3, radius * 0.17);
     ctx.strokeStyle = "#a08c62";
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(0, 0, radius * 0.72, 0, Math.PI * 2);
-    ctx.lineWidth = 3;
+    ctx.lineWidth = Math.max(2, radius * 0.1);
     ctx.strokeStyle = "#6b7868";
     ctx.stroke();
     for (let spoke = 0; spoke < 8; spoke += 1) {
       const angle = spoke * Math.PI / 4;
       line(Math.cos(angle) * radius * 0.2, Math.sin(angle) * radius * 0.2,
-        Math.cos(angle) * radius * 0.9, Math.sin(angle) * radius * 0.9, "#9a906b", 3);
+        Math.cos(angle) * radius * 0.9, Math.sin(angle) * radius * 0.9, "#9a906b", Math.max(1.5, radius * 0.1));
     }
     ctx.beginPath();
     ctx.arc(0, 0, radius * 0.2, 0, Math.PI * 2);
@@ -355,27 +768,41 @@
     ctx.restore();
   }
 
-  function drawCoilAssembly(x, y, scale) {
+  function drawCoilAssembly(x, y, scale, energize = 0.5, phase = 0) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
     roundedRect(-74, -12, 148, 79, 6, "#263436", "#738071");
     ctx.fillStyle = "#172629";
     ctx.fillRect(-66, -4, 132, 60);
+
+    // Subtle induction glow inside coil housing
+    if (energize > 0.15) {
+      const pulse = 0.55 + Math.sin(phase) * 0.3;
+      const glow = ctx.createRadialGradient(0, 26, 6, 0, 26, 64);
+      glow.addColorStop(0, `rgba(224, 180, 96, ${0.22 * energize * pulse})`);
+      glow.addColorStop(1, "rgba(224, 180, 96, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(-66, -4, 132, 60);
+    }
+
+    const activeCoilIndex = Math.floor(((phase * 1.4) % 7 + 7) % 7);
     for (let i = 0; i < 7; i += 1) {
       const coilX = -53 + i * 17;
+      const lit = energize > 0.2 && i === activeCoilIndex;
       ctx.beginPath();
       ctx.ellipse(coilX, 26, 7, 28, 0, 0, Math.PI * 2);
-      ctx.fillStyle = i % 2 ? "#99744d" : "#b18a58";
+      ctx.fillStyle = lit ? "#cf9d5f" : (i % 2 ? "#99744d" : "#b18a58");
       ctx.fill();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = "#d1b27b";
+      ctx.strokeStyle = lit ? "#f2d68d" : "#d1b27b";
       ctx.stroke();
       ctx.beginPath();
       ctx.ellipse(coilX, 26, 3, 21, 0, 0, Math.PI * 2);
       ctx.strokeStyle = "rgba(48, 42, 33, 0.75)";
       ctx.stroke();
     }
+
     ctx.fillStyle = "#657366";
     ctx.fillRect(-80, -19, 160, 9);
     ctx.fillRect(-80, 65, 160, 8);
@@ -386,7 +813,7 @@
     ctx.restore();
   }
 
-  function drawOverheadPipes() {
+  function drawOverheadPipes(pipeFlows) {
     const pipes = [
       { x: 0, y: 99, w: 1280, h: 17, color: "#56615a" },
       { x: 329, y: 172, w: 690, h: 12, color: "#78806b" },
@@ -407,6 +834,21 @@
       line(x, 116, x, 146, "#56635c", 6);
       roundedRect(x - 11, 140, 22, 10, 3, "#81816a", "#b0a078");
     }
+
+    // Animated pressure pulse markers flowing through conduit lines
+    pipeFlows.forEach((flow, idx) => {
+      const len = flow.vertical ? flow.y2 - flow.y1 : flow.x2 - flow.x1;
+      const count = Math.max(2, Math.floor(len / 140));
+      for (let i = 0; i < count; i += 1) {
+        const offset = ((elapsed * flow.speed + i * (len / count) + idx * 37) % len);
+        ctx.fillStyle = "rgba(225, 196, 123, 0.65)";
+        if (flow.vertical) {
+          ctx.fillRect(flow.x1 - 2, flow.y1 + offset, 4, 9);
+        } else {
+          ctx.fillRect(flow.x1 + offset, flow.y1 - 1.5, 10, 3);
+        }
+      }
+    });
   }
 
   function drawGauges() {
@@ -419,16 +861,28 @@
     }
 
     equipment.forEach((station, index) => {
-      const tower = turbineTowers[index];
-      drawGauge(
-        tower.x + tower.w - 10,
-        tower.y + 83,
-        22,
-        station.windSpeed,
-        `T${index + 1}`,
-        "m/s",
-        station.targetWindSpeed
-      );
+      if (station.kind === "tower") {
+        const tower = turbineTowers[index];
+        drawGauge(
+          tower.x + tower.w - 10,
+          tower.y + 78,
+          21,
+          station.windSpeed,
+          station.shortName,
+          "m/s",
+          station.targetWindSpeed
+        );
+      } else if (station.gaugePos) {
+        drawGauge(
+          station.gaugePos.x,
+          station.gaugePos.y,
+          19,
+          station.windSpeed,
+          station.shortName,
+          "m/s",
+          station.targetWindSpeed
+        );
+      }
     });
   }
 
@@ -495,7 +949,6 @@
   }
 
   function drawForegroundStructure() {
-    // Heavy gantry frame, suspended hooks, and safety lamps.
     ctx.fillStyle = "#1c2829";
     ctx.fillRect(0, 0, 1280, 30);
     ctx.fillStyle = "#637063";
@@ -515,35 +968,51 @@
       ctx.fillRect(x + 2, 32, 4, 3);
       ctx.fillRect(x + 10, 32, 4, 3);
     }
+
     if (level === 2) {
-      line(620, 329, WIDTH, 329, "#6e796b", 5);
-      line(620, 338, WIDTH, 338, "#394743", 3);
-      for (let x = 632; x < WIDTH; x += 76) {
-        line(x, 329, x, 360, "#59675f", 3);
+      // Safety railings along upper transfer platforms
+      platforms.forEach((platform) => {
+        if (!platform.hasRail) return;
+        const railTop = platform.y - 28;
+        line(platform.x + 6, railTop, platform.x + platform.w - 6, railTop, "rgba(118, 132, 115, 0.65)", 3);
+        line(platform.x + 6, railTop + 11, platform.x + platform.w - 6, railTop + 11, "rgba(67, 83, 78, 0.7)", 2);
+        for (let x = platform.x + 12; x < platform.x + platform.w - 6; x += 68) {
+          line(x, railTop, x, platform.y, "rgba(89, 103, 95, 0.72)", 2.5);
+        }
+      });
+
+      // Heavy steel trusses supporting upper transfer deck
+      for (const x of [635, 815, 1005, 1245]) {
+        line(x, 382, x, 608, "rgba(91, 112, 101, 0.72)", 7);
+        line(x - 10, 430, x + 10, 446, "rgba(153, 165, 133, 0.36)", 2);
+        line(x - 10, 510, x + 10, 526, "rgba(153, 165, 133, 0.36)", 2);
       }
-      for (const x of [650, 860, 1070, 1240]) {
-        line(x, 382, x, 603, "rgba(91, 112, 101, 0.7)", 7);
-        line(x - 9, 430, x + 9, 446, "rgba(153, 165, 133, 0.4)", 2);
-      }
-      turbineTowers.forEach((tower, index) => {
-        const laneFloor = index < 2 ? 608 : 360;
+
+      // Structural legs from elevated turbine casings down to their lane decks
+      turbineTowers.forEach((tower) => {
         const bodyBottom = tower.y + tower.h;
         for (const legX of [tower.x + 8, tower.x + tower.w - 8]) {
-          line(legX, bodyBottom, legX, laneFloor, "rgba(113, 128, 112, 0.78)", 6);
+          line(legX, bodyBottom, legX, tower.laneFloor, "rgba(113, 128, 112, 0.78)", 6);
         }
-        line(tower.x + 8, bodyBottom + 18, tower.x + tower.w - 8, laneFloor - 12,
-          "rgba(143, 151, 119, 0.46)", 2);
+        line(tower.x + 8, bodyBottom + 14, tower.x + tower.w - 8, tower.laneFloor - 10,
+          "rgba(143, 151, 119, 0.42)", 2);
       });
-      line(487, 536, 620, 368, "rgba(130, 143, 119, 0.62)", 4);
-      line(500, 546, 633, 378, "rgba(130, 143, 119, 0.4)", 2);
+
+      // Diagonal riser stringers (West & East interconnects)
+      line(486, 544, 605, 368, "rgba(130, 143, 119, 0.56)", 3.5);
+      line(945, 542, 1125, 420, "rgba(130, 143, 119, 0.45)", 3);
+
+      // Lane architectural labels
       ctx.fillStyle = "#b49a67";
       ctx.font = "700 9px Segoe UI, sans-serif";
-      ctx.fillText("UPPER TRANSFER LANE", 842, 319);
+      ctx.fillText("UPPER TRANSFER LANE", 846, 351);
       ctx.fillStyle = "#819187";
-      ctx.fillText("LOWER SERVICE LANE", 56, 590);
+      ctx.fillText("LOWER SERVICE LANE", 52, 598);
+      ctx.fillText("EAST COUPLER BAY", 748, 598);
       return;
     }
-    // Lower service ledges and striped hazard fascia.
+
+    // Lower service ledges and striped hazard fascia for Level 1.
     ctx.fillStyle = "#303c39";
     ctx.fillRect(0, 538, WIDTH, 10);
     ctx.fillStyle = "#a67a48";
@@ -564,23 +1033,12 @@
     }
   }
 
-  function drawBolt(x, y) {
-    ctx.beginPath();
-    ctx.arc(x, y, 3, 0, Math.PI * 2);
-    ctx.fillStyle = "#c3ae7c";
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(x, y, 1, 0, Math.PI * 2);
-    ctx.fillStyle = "#545b4e";
-    ctx.fill();
-  }
-
   function drawPlatforms() {
     platforms.forEach((platform) => {
       if (platform.kind === "floor") return;
       ctx.fillStyle = "#263332";
       ctx.fillRect(platform.x, platform.y, platform.w, platform.h);
-      ctx.fillStyle = "#9a8056";
+      ctx.fillStyle = platform.lane === "upper" ? "#b3915a" : "#9a8056";
       ctx.fillRect(platform.x, platform.y, platform.w, 5);
       ctx.fillStyle = "#687368";
       ctx.fillRect(platform.x + 7, platform.y + 7, platform.w - 14, 3);
@@ -617,7 +1075,6 @@
     const airborne = !player.grounded;
     const armSwing = moving ? Math.sin(elapsed * 15) * 3 : 0;
 
-    // Small maintenance worker silhouette with hard hat and utility suit.
     ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
     ctx.beginPath();
     ctx.ellipse(0, player.h + 3, 18, 4, 0, 0, Math.PI * 2);
@@ -655,48 +1112,132 @@
     ctx.restore();
   }
 
-  function drawHud() {
-    roundedRect(28, 48, 214, 75, 7, "rgba(14, 23, 27, 0.82)", "rgba(164, 177, 151, 0.42)");
-    ctx.fillStyle = "#d3b77b";
-    ctx.fillRect(28, 48, 4, 75);
-    ctx.fillStyle = "#c5d0bf";
-    ctx.font = "700 12px Segoe UI, sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText("HYDRO STATION  /  SECTOR 04", 43, 69);
-    ctx.fillStyle = "#e1c487";
-    ctx.font = "700 21px Segoe UI, sans-serif";
-    ctx.fillText(level === 1 ? "LEVEL 01" : "LEVEL 02", 43, 99);
-    ctx.fillStyle = "#88988d";
-    ctx.font = "10px Segoe UI, sans-serif";
-    ctx.fillText(level === 1 ? "THE TURBINE PIT" : "UPSTREAM GATE", 142, 98);
+  function getLevelSelectorRects() {
+    return {
+      l1: { x: 175, y: 52, w: 28, h: 18 },
+      l2: { x: 207, y: 52, w: 28, h: 18 }
+    };
+  }
 
-    roundedRect(1052, 48, 199, 48, 7, "rgba(14, 23, 27, 0.82)", "rgba(164, 177, 151, 0.35)");
+  function getAnemometerPanelRect() {
+    return level === 1
+      ? { x: 1015, y: 132, w: 237, h: 157 }
+      : { x: 324, y: 132, w: 238, h: 158 };
+  }
+
+  function getAirflowButtons(panel) {
+    return {
+      minus: { x: panel.x + 150, y: panel.y + 48, w: 29, h: 27 },
+      plus: { x: panel.x + 193, y: panel.y + 48, w: 29, h: 27 },
+      rotateLeft: { x: panel.x + 150, y: panel.y + 108, w: 29, h: 26 },
+      rotateRight: { x: panel.x + 193, y: panel.y + 108, w: 29, h: 26 }
+    };
+  }
+
+  function drawHud() {
+    const config = LEVEL_CONFIGS[level];
+    const cardX = level === 1 ? 28 : 24;
+    const cardY = level === 1 ? 48 : 44;
+    const cardW = 222;
+    const cardH = 76;
+
+    roundedRect(cardX, cardY, cardW, cardH, 7, "rgba(14, 23, 27, 0.86)", "rgba(164, 177, 151, 0.42)");
+    ctx.fillStyle = "#d3b77b";
+    ctx.fillRect(cardX, cardY, 4, cardH);
+    ctx.fillStyle = "#c5d0bf";
+    ctx.font = "700 11px Segoe UI, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("HYDRO STATION / SEC 04", cardX + 14, cardY + 21);
+
+    // Clickable L1 / L2 level selector pills
+    const pills = getLevelSelectorRects();
+    [
+      { rect: pills.l1, label: "L1", active: level === 1 },
+      { rect: pills.l2, label: "L2", active: level === 2 }
+    ].forEach(({ rect, label, active }) => {
+      roundedRect(
+        rect.x,
+        rect.y,
+        rect.w,
+        rect.h,
+        4,
+        active ? "#9f7f4e" : "#223030",
+        active ? "#e3c782" : "rgba(154, 169, 154, 0.35)"
+      );
+      ctx.fillStyle = active ? "#121b1e" : "#95a399";
+      ctx.font = "700 9px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(label, rect.x + rect.w / 2, rect.y + 12);
+    });
+    ctx.textAlign = "left";
+
+    ctx.fillStyle = "#e1c487";
+    ctx.font = "700 20px Segoe UI, sans-serif";
+    ctx.fillText(config.title, cardX + 14, cardY + 50);
+    ctx.fillStyle = "#88988d";
+    ctx.font = "9px Segoe UI, sans-serif";
+    ctx.fillText(config.subtitle, cardX + 108, cardY + 49);
+
+    if (level === 2) {
+      const playerLane = player.y + player.h <= 390 ? "UPPER LANE" : "LOWER LANE";
+      ctx.fillStyle = playerLane === "UPPER LANE" ? "#e1c487" : "#9dc98a";
+      ctx.font = "700 8px Segoe UI, sans-serif";
+      ctx.fillText(`SECTOR ACTIVE · ${playerLane}`, cardX + 14, cardY + 67);
+    }
+
+    // Generator output card
+    const outX = level === 1 ? 1052 : 932;
+    const outY = level === 1 ? 48 : 44;
+    const outW = level === 1 ? 199 : 324;
+    const outH = level === 1 ? 48 : 54;
+    roundedRect(outX, outY, outW, outH, 7, "rgba(14, 23, 27, 0.86)", "rgba(164, 177, 151, 0.35)");
     ctx.fillStyle = "#86978c";
     ctx.font = "700 9px Segoe UI, sans-serif";
-    ctx.fillText("GENERATOR OUTPUT", 1066, 66);
+    ctx.fillText(level === 1 ? "GENERATOR OUTPUT" : "CHAMBER GRID OUTPUT", outX + 14, outY + 18);
+
     const alignedCount = equipment.filter((station) => station.active && isAligned(station)).length;
     const totalWind = equipment.reduce((sum, station) => sum + station.windSpeed, 0);
-    const totalTargetWind = equipment.reduce((sum, station) => sum + station.targetWindSpeed, 0);
+    const totalGoalWind = level === 1
+      ? equipment.reduce((sum, station) => sum + station.targetWindSpeed, 0)
+      : calibrationGroups.reduce((sum, group) => sum + group.targetWindSpeed * group.stationIndexes.length, 0);
     const startupProgress = Math.min(1, generatorActivationTime / generatorActivationDuration);
-    let output = Math.round(22 + totalWind / Math.max(totalTargetWind, 1) * 72);
+    let output = Math.round(22 + Math.min(1, totalWind / Math.max(totalGoalWind, 1)) * 72);
     if (gameState === "generatorStarting") output = Math.round(94 + startupProgress * 6);
     if (gameState === "victory") output = 100;
+
     ctx.fillStyle = "#dbbd79";
     ctx.font = "700 15px Segoe UI, sans-serif";
-    ctx.fillText(`${output}%`, 1066, 86);
-    ctx.fillStyle = "#2c3b39";
-    roundedRect(1104, 76, 130, 8, 4, "#2c3b39");
-    roundedRect(1104, 76, Math.min(130, output * 1.3) + Math.sin(elapsed * 0.6) * 4, 8, 4, "#b28c58");
+    ctx.fillText(`${output}%`, outX + 14, outY + 40);
 
-    ctx.fillStyle = alignedCount === equipment.length ? "#9dc98a" : "rgba(206, 220, 206, 0.65)";
+    const barX = outX + 54;
+    const barW = outW - 70;
+    roundedRect(barX, outY + 30, barW, 8, 4, "#2c3b39");
+    roundedRect(barX, outY + 30, Math.min(barW, (output / 100) * barW) + Math.sin(elapsed * 0.6) * 2, 8, 4, "#b28c58");
+
+    if (level === 2) {
+      const mw = (totalWind * 1.45).toFixed(1);
+      const hz = (59.2 + (output / 100) * 0.8).toFixed(1);
+      ctx.fillStyle = "#c8d3c3";
+      ctx.font = "700 9px Segoe UI, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(`${mw} MW · ${hz} Hz`, outX + outW - 14, outY + 18);
+      ctx.textAlign = "left";
+    }
+
+    ctx.fillStyle = alignedCount === equipment.length ? "#9dc98a" : "rgba(206, 220, 206, 0.68)";
     ctx.font = "10px Segoe UI, sans-serif";
     ctx.textAlign = "right";
-    ctx.fillText(`TOWERS ${alignedCount}/${equipment.length} ALIGNED  ·  WIND ${totalWind.toFixed(1)} / ${totalTargetWind.toFixed(1)} m/s`, 1247, 116);
+    const stationWord = level === 1 ? "TOWERS" : "STATIONS";
+    ctx.fillText(
+      `${stationWord} ${alignedCount}/${equipment.length} LOCKED  ·  FLOW ${totalWind.toFixed(1)} / ${totalGoalWind.toFixed(1)} m/s`,
+      level === 1 ? 1247 : 1252,
+      level === 1 ? 116 : 114
+    );
     ctx.textAlign = "left";
 
     const nearby = getNearbyEquipment();
     drawAirflowPanel(nearby);
-    drawCalibrationHud();
+    drawCalibrationHud(nearby);
     drawGroupCalibrationHud();
     if (nearby) {
       const prompt = nearby.active ? `E  STOP ${nearby.name}` : `E  START ${nearby.name}`;
@@ -722,17 +1263,25 @@
       ? 0
       : Math.abs(average - group.targetWindSpeed);
     const aligned = stations.every((station) => station.active && isAligned(station));
+    const alignedCount = stations.filter((station) => station.active && isAligned(station)).length;
     return {
       average,
       spread,
       targetError,
       aligned,
+      alignedCount,
+      totalCount: stations.length,
       ready: aligned && spread <= windTolerance && targetError <= windTolerance
     };
   }
 
-  function isCalibrationReady() {
-    return calibrationGroups.every((group) => getGroupMetrics(group).ready);
+  function getStationLaneTarget(stationIndex) {
+    for (const group of calibrationGroups) {
+      if (group.stationIndexes.includes(stationIndex) && group.targetWindSpeed !== null) {
+        return group.targetWindSpeed;
+      }
+    }
+    return null;
   }
 
   function updateCalibration(delta) {
@@ -755,38 +1304,107 @@
     }
   }
 
-  function drawCalibrationHud() {
-    const x = 28;
-    const y = 137;
-    const width = 270;
-    roundedRect(x, y, width, 134, 7, "rgba(14, 23, 27, 0.91)", "rgba(164, 177, 151, 0.46)");
+  function drawCalibrationHud(nearby) {
+    if (level === 1) {
+      const x = 28;
+      const y = 137;
+      const width = 270;
+      roundedRect(x, y, width, 134, 7, "rgba(14, 23, 27, 0.91)", "rgba(164, 177, 151, 0.46)");
+      ctx.fillStyle = "#d3b77b";
+      ctx.fillRect(x, y, 4, 134);
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#c5d0bf";
+      ctx.font = "700 10px Segoe UI, sans-serif";
+      ctx.fillText("TOWER WIND CALIBRATION", x + 15, y + 18);
+
+      equipment.forEach((station, index) => {
+        const rowY = y + 39 + index * 19;
+        const aligned = isAligned(station);
+        ctx.fillStyle = aligned ? "#9dc98a" : "#c98768";
+        ctx.font = "700 9px Segoe UI, sans-serif";
+        ctx.fillText(station.shortName, x + 16, rowY);
+        ctx.fillStyle = "#dce3d6";
+        ctx.font = "10px Segoe UI, sans-serif";
+        ctx.fillText(`${station.windSpeed.toFixed(1)} m/s`, x + 46, rowY);
+
+        const barX = x + 112;
+        const barWidth = 94;
+        roundedRect(barX, rowY - 7, barWidth, 6, 3, "#273633");
+        roundedRect(barX, rowY - 7, station.windSpeed / 30 * barWidth, 6, 3,
+          aligned ? "#9dc98a" : "#c98768");
+        ctx.fillStyle = "#849187";
+        ctx.font = "8px Segoe UI, sans-serif";
+        ctx.fillText(`SET ${station.targetWindSpeed.toFixed(0)}`, x + 216, rowY);
+      });
+
+      drawCalibrationFooter(x, y, width, 108, 128);
+      return;
+    }
+
+    // Level 2 compact Split-Lane Calibration Matrix (6 stations grouped by lane)
+    const x = 24;
+    const y = 132;
+    const width = 286;
+    const height = 176;
+    roundedRect(x, y, width, height, 7, "rgba(14, 23, 27, 0.92)", "rgba(164, 177, 151, 0.46)");
     ctx.fillStyle = "#d3b77b";
-    ctx.fillRect(x, y, 4, 134);
+    ctx.fillRect(x, y, 4, height);
     ctx.textAlign = "left";
     ctx.fillStyle = "#c5d0bf";
     ctx.font = "700 10px Segoe UI, sans-serif";
-    ctx.fillText(level === 1 ? "TOWER WIND CALIBRATION" : "SPLIT-LANE CALIBRATION", x + 15, y + 18);
+    ctx.fillText("SPLIT-LANE CALIBRATION", x + 14, y + 17);
 
-    equipment.forEach((station, index) => {
-      const rowY = y + 39 + index * 19;
-      const aligned = isAligned(station);
-      ctx.fillStyle = aligned ? "#9dc98a" : "#c98768";
-      ctx.font = "700 9px Segoe UI, sans-serif";
-      ctx.fillText(`T${index + 1}`, x + 16, rowY);
-      ctx.fillStyle = "#dce3d6";
-      ctx.font = "10px Segoe UI, sans-serif";
-      ctx.fillText(`${station.windSpeed.toFixed(1)} m/s`, x + 46, rowY);
+    let cursorY = y + 32;
+    calibrationGroups.forEach((group, groupIndex) => {
+      ctx.fillStyle = "#91a398";
+      ctx.font = "700 8px Segoe UI, sans-serif";
+      ctx.fillText(`${group.name}  ·  GOAL ${group.targetWindSpeed.toFixed(1)} m/s`, x + 14, cursorY);
+      cursorY += 15;
 
-      const barX = x + 112;
-      const barWidth = 94;
-      roundedRect(barX, rowY - 7, barWidth, 6, 3, "#273633");
-      roundedRect(barX, rowY - 7, station.windSpeed / 30 * barWidth, 6, 3,
-        aligned ? "#9dc98a" : "#c98768");
-      ctx.fillStyle = "#849187";
-      ctx.font = "8px Segoe UI, sans-serif";
-      ctx.fillText(`SET ${station.targetWindSpeed.toFixed(0)}`, x + 216, rowY);
+      group.stationIndexes.forEach((stationIndex) => {
+        const station = equipment[stationIndex];
+        const aligned = station.active && isAligned(station);
+        const speedOk = Math.abs(station.windSpeed - group.targetWindSpeed) <= windTolerance;
+        const rowReady = aligned && speedOk;
+
+        if (nearby === station) {
+          roundedRect(x + 9, cursorY - 11, width - 18, 14, 3, "rgba(225, 196, 123, 0.11)");
+        }
+
+        ctx.fillStyle = rowReady ? "#9dc98a" : (aligned ? "#e1c47b" : "#c98768");
+        ctx.font = "700 9px Segoe UI, sans-serif";
+        ctx.fillText(station.shortName, x + 14, cursorY);
+
+        ctx.fillStyle = "#dce3d6";
+        ctx.font = "9px Segoe UI, sans-serif";
+        ctx.fillText(`${station.windSpeed.toFixed(1)}`, x + 38, cursorY);
+
+        const barX = x + 68;
+        const barW = 134;
+        roundedRect(barX, cursorY - 6, barW, 5, 2.5, "#273633");
+        roundedRect(barX, cursorY - 6, Math.min(barW, (station.windSpeed / 30) * barW), 5, 2.5,
+          rowReady ? "#9dc98a" : (aligned ? "#d2ae6c" : "#c98768"));
+
+        // Golden tick mark indicating the lane's target wind speed on the bar
+        const tickX = barX + (group.targetWindSpeed / 30) * barW;
+        line(tickX, cursorY - 8, tickX, cursorY, "#f0d48a", 1.5);
+
+        const diff = Math.round(angleDifference(station.rotorAngle, station.requiredAngle));
+        ctx.fillStyle = aligned ? "#9dc98a" : "#d28b68";
+        ctx.font = "700 8px Segoe UI, sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillText(station.active ? (aligned ? "LOCK" : `${diff}°`) : "OFF", x + width - 14, cursorY);
+        ctx.textAlign = "left";
+
+        cursorY += 15;
+      });
+      if (groupIndex === 0) cursorY += 4;
     });
 
+    drawCalibrationFooter(x, y, width, 152, 169);
+  }
+
+  function drawCalibrationFooter(x, y, width, barOffsetY, textOffsetY) {
     const alignedCount = equipment.filter((station) => station.active && isAligned(station)).length;
     const groupStates = calibrationGroups.map((group) => getGroupMetrics(group));
     const readyGroups = groupStates.filter((group) => group.ready).length;
@@ -796,10 +1414,10 @@
       status = "CALIBRATION COMPLETE";
       statusColor = "#9dc98a";
     } else if (alignedCount < equipment.length) {
-    status = `ALIGN ROTORS  ${alignedCount}/${equipment.length}`;
+      status = `ALIGN ROTORS  ${alignedCount}/${equipment.length}`;
       statusColor = "#d28b68";
     } else if (readyGroups < calibrationGroups.length) {
-    status = `CALIBRATE GROUPS  ${readyGroups}/${calibrationGroups.length}`;
+      status = `BALANCE LANES  ${readyGroups}/${calibrationGroups.length}`;
       statusColor = "#d28b68";
     } else if (lastCalibrationReady) {
       status = `HOLD STEADY  ${Math.round(calibrationProgress * 100)}%`;
@@ -811,28 +1429,29 @@
       status = "READINGS WITHIN RANGE";
       statusColor = "#c8aa70";
     }
-    ctx.fillStyle = "#283633";
-    roundedRect(x + 15, y + 108, width - 30, 7, 4, "#283633");
-    roundedRect(x + 15, y + 108, (width - 30) * calibrationProgress, 7, 4, statusColor);
+
+    roundedRect(x + 14, y + barOffsetY, width - 28, 6, 3, "#283633");
+    roundedRect(x + 14, y + barOffsetY, (width - 28) * calibrationProgress, 6, 3, statusColor);
     ctx.fillStyle = statusColor;
     ctx.font = "700 8px Segoe UI, sans-serif";
-    ctx.fillText(status, x + 15, y + 128);
+    ctx.fillText(status, x + 14, y + textOffsetY);
+
     ctx.fillStyle = "#89968b";
     ctx.textAlign = "right";
     const spreadSummary = calibrationGroups.map((group, index) =>
-      `${level === 2 ? `G${index + 1}` : "Δ"} ${getGroupMetrics(group).spread.toFixed(1)}`
+      `${level === 2 ? `L${index + 1}` : "Δ"} ${getGroupMetrics(group).spread.toFixed(1)}`
     ).join("  ");
-    ctx.fillText(`${spreadSummary} m/s`, x + width - 15, y + 128);
+    ctx.fillText(`${spreadSummary} m/s`, x + width - 14, y + textOffsetY);
     ctx.textAlign = "left";
   }
 
   function drawGroupCalibrationHud() {
     if (level !== 2) return;
-    const positions = [340, 660];
+    const positions = [260, 596];
     calibrationGroups.forEach((group, index) => {
       const x = positions[index];
-      const y = 48;
-      const width = 300;
+      const y = 44;
+      const width = 322;
       const metrics = getGroupMetrics(group);
       const color = metrics.ready ? "#9dc98a" : "#c98768";
       roundedRect(x, y, width, 76, 7, "rgba(14, 23, 27, 0.88)", "rgba(164, 177, 151, 0.42)");
@@ -841,18 +1460,30 @@
       ctx.textAlign = "left";
       ctx.fillStyle = "#c5d0bf";
       ctx.font = "700 9px Segoe UI, sans-serif";
-      ctx.fillText(`${group.name}  /  TARGET ${String.fromCharCode(65 + index)}`, x + 13, y + 16);
+      ctx.fillText(`${group.name}  ·  TARGET ${String.fromCharCode(65 + index)}`, x + 13, y + 17);
+
+      ctx.fillStyle = "#91a398";
+      ctx.font = "700 8px Segoe UI, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(`ROTORS ${metrics.alignedCount}/${metrics.totalCount}`, x + width - 13, y + 17);
+      ctx.textAlign = "left";
+
       ctx.fillStyle = "#e3c782";
       ctx.font = "700 19px Segoe UI, sans-serif";
       ctx.fillText(`${metrics.average.toFixed(1)} m/s`, x + 13, y + 43);
       ctx.fillStyle = "#aab5a8";
       ctx.font = "9px Segoe UI, sans-serif";
-      ctx.fillText(`SET ${group.targetWindSpeed.toFixed(1)}  ·  Δ ${metrics.spread.toFixed(1)}`, x + 130, y + 41);
+      ctx.fillText(`GOAL ${group.targetWindSpeed.toFixed(1)}  ·  Δ ${metrics.spread.toFixed(1)}`, x + 128, y + 41);
+
       ctx.fillStyle = color;
       ctx.font = "700 8px Segoe UI, sans-serif";
-      ctx.fillText(metrics.ready ? "BALANCED" : metrics.aligned ? "MATCH BOTH READINGS" : "ALIGN BOTH ROTORS", x + 13, y + 61);
-      roundedRect(x + 150, y + 54, 136, 6, 3, "#273633");
-      roundedRect(x + 150, y + 54, 136 * group.progress, 6, 3, color);
+      ctx.fillText(
+        metrics.ready ? "LANE SYNCHRONIZED" : metrics.aligned ? "MATCH LANE TARGET" : "ALIGN LANE ROTORS",
+        x + 13,
+        y + 62
+      );
+      roundedRect(x + 152, y + 55, 155, 6, 3, "#273633");
+      roundedRect(x + 152, y + 55, 155 * group.progress, 6, 3, color);
     });
   }
 
@@ -863,10 +1494,10 @@
       ctx.textAlign = "center";
       ctx.fillStyle = "#d2ae6c";
       ctx.font = "700 12px Segoe UI, sans-serif";
-      ctx.fillText(`ALL ${equipment.length} TOWERS SYNCHRONIZED`, WIDTH / 2, 290);
+      ctx.fillText(`ALL ${equipment.length} STATIONS SYNCHRONIZED`, WIDTH / 2, 290);
       ctx.fillStyle = "#e3c782";
       ctx.font = "700 24px Segoe UI, sans-serif";
-      ctx.fillText("STARTER GENERATOR", WIDTH / 2, 324);
+      ctx.fillText(level === 1 ? "STARTER GENERATOR" : "DUAL-LANE TURBINE ARRAY", WIDTH / 2, 324);
 
       const glow = ctx.createRadialGradient(WIDTH / 2, 365, 4, WIDTH / 2, 365, 54);
       glow.addColorStop(0, `rgba(233, 193, 111, ${0.42 + Math.sin(elapsed * 8) * 0.12})`);
@@ -881,7 +1512,6 @@
       ctx.fillStyle = "#f0d48a";
       ctx.fill();
 
-      ctx.fillStyle = "#293833";
       roundedRect(472, 414, 336, 9, 5, "#293833");
       roundedRect(472, 414, 336 * progress, 9, 5, "#d2ae6c");
       ctx.fillStyle = "#c5d0bf";
@@ -895,50 +1525,26 @@
     ctx.textAlign = "center";
     ctx.fillStyle = "#9dc98a";
     ctx.font = "700 12px Segoe UI, sans-serif";
-    ctx.fillText("STARTER TURBINE ONLINE", WIDTH / 2, 323);
+    ctx.fillText(level === 1 ? "STARTER TURBINE ONLINE" : "TWIN-LANE POWER GRID ONLINE", WIDTH / 2, 323);
     ctx.fillStyle = "#e3c782";
     ctx.font = "700 30px Segoe UI, sans-serif";
     ctx.fillText(level === 1 ? "LEVEL 01 VICTORY" : "LEVEL 02 COMPLETE", WIDTH / 2, 365);
     ctx.fillStyle = "#c5d0bf";
     ctx.font = "12px Segoe UI, sans-serif";
     ctx.fillText(
-      level === 1 ? "Readings equalized  ·  Press ENTER to access Level 2" : "All tower readings equalized  ·  Calibration locked",
+      level === 1
+        ? "Readings equalized  ·  Press ENTER to access Level 2"
+        : "Both lanes synchronized  ·  Press ENTER to replay Level 2",
       WIDTH / 2,
       395
     );
     ctx.textAlign = "left";
   }
 
-  function startLevelTwo() {
-    level = 2;
-    gameState = "playing";
-    calibrationProgress = 0;
-    lastCalibrationReady = false;
-    generatorActivationTime = 0;
-    platforms = levelTwoPlatforms;
-    turbineTowers = levelTwoTowers;
-    equipment = createEquipment(levelTwoTowers, [
-      { targetWindSpeed: 10, requiredAngle: 60, interactionY: 520 },
-      { targetWindSpeed: 14, requiredAngle: 150, interactionY: 520 },
-      { targetWindSpeed: 18, requiredAngle: 240, interactionY: 270 },
-      { targetWindSpeed: 22, requiredAngle: 330, interactionY: 270 }
-    ]);
-    calibrationGroups = [
-      { name: "LOWER LANE", stationIndexes: [0, 1], targetWindSpeed: 12, progress: 0 },
-      { name: "UPPER LANE", stationIndexes: [2, 3], targetWindSpeed: 18, progress: 0 }
-    ];
-    player.x = 45;
-    player.y = 548;
-    player.vx = 0;
-    player.vy = 0;
-    player.grounded = false;
-    keys.clear();
-  }
-
   function drawAirflowPanel(nearby) {
-    const x = 1015;
-    const y = level === 1 ? 132 : 430;
-    roundedRect(x, y, 237, 157, 7, "rgba(14, 23, 27, 0.92)", "rgba(164, 177, 151, 0.45)");
+    const panel = getAnemometerPanelRect();
+    const { x, y, w, h } = panel;
+    roundedRect(x, y, w, h, 7, "rgba(14, 23, 27, 0.92)", "rgba(164, 177, 151, 0.45)");
     ctx.fillStyle = "#85968b";
     ctx.font = "700 9px Segoe UI, sans-serif";
     ctx.textAlign = "left";
@@ -947,35 +1553,54 @@
     if (!nearby) {
       ctx.fillStyle = "#b88a5b";
       ctx.font = "11px Segoe UI, sans-serif";
-      ctx.fillText("Move close to a rotor to tune it", x + 13, y + 44);
+      ctx.fillText("Move close to a rotor to tune it", x + 13, y + 48);
       ctx.fillStyle = "#78867e";
       ctx.font = "9px Segoe UI, sans-serif";
-      ctx.fillText("Q / R AIRFLOW   ·   Z / C ALIGNMENT", x + 13, y + 68);
+      ctx.fillText("Q / R AIRFLOW   ·   Z / C ALIGNMENT", x + 13, y + 74);
+      if (level === 2) {
+        ctx.fillStyle = "#94a69b";
+        ctx.fillText("S / ↓  DROP THROUGH DECK", x + 13, y + 96);
+      }
       ctx.textAlign = "left";
       return;
     }
 
+    const stationIndex = equipment.indexOf(nearby);
+    const laneGoal = getStationLaneTarget(stationIndex);
+
     ctx.fillStyle = nearby.active ? "#c8aa70" : "#7f8a82";
     ctx.font = "700 10px Segoe UI, sans-serif";
     ctx.fillText(`${nearby.name}  ·  ${nearby.active ? "RUNNING" : "STANDBY"}`, x + 13, y + 38);
+    if (laneGoal !== null) {
+      ctx.fillStyle = "#9dc98a";
+      ctx.font = "700 9px Segoe UI, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(`GOAL ${laneGoal.toFixed(0)}`, x + w - 13, y + 38);
+      ctx.textAlign = "left";
+    }
     ctx.fillStyle = "#e3c782";
     ctx.font = "700 21px Segoe UI, sans-serif";
     ctx.fillText(nearby.windSpeed.toFixed(1), x + 13, y + 69);
     ctx.fillStyle = "#9eab9e";
     ctx.font = "9px Segoe UI, sans-serif";
-    ctx.fillText("m/s", x + 63, y + 68);
+    ctx.fillText("m/s", x + 61, y + 68);
     ctx.fillStyle = "#b6c0b1";
-    ctx.font = "9px Segoe UI, sans-serif";
-    ctx.fillText(`TARGET ${nearby.targetWindSpeed.toFixed(1)}`, x + 81, y + 68);
+    ctx.font = "8px Segoe UI, sans-serif";
+    ctx.fillText(
+      laneGoal !== null
+        ? `VALVE ${nearby.targetWindSpeed.toFixed(0)}`
+        : `SET ${nearby.targetWindSpeed.toFixed(1)}`,
+      x + 84,
+      y + 68
+    );
 
-    const minus = { x: x + 150, y: y + 48, w: 29, h: 27 };
-    const plus = { x: x + 193, y: y + 48, w: 29, h: 27 };
-    drawAirflowButton(minus, "−");
-    drawAirflowButton(plus, "+");
+    const buttons = getAirflowButtons(panel);
+    drawAirflowButton(buttons.minus, "−");
+    drawAirflowButton(buttons.plus, "+");
     ctx.fillStyle = "#849187";
     ctx.font = "8px Segoe UI, sans-serif";
-    ctx.fillText("Q", minus.x + 10, minus.y + 39);
-    ctx.fillText("R", plus.x + 10, plus.y + 39);
+    ctx.fillText("Q", buttons.minus.x + 10, buttons.minus.y + 39);
+    ctx.fillText("R", buttons.plus.x + 10, buttons.plus.y + 39);
 
     const aligned = isAligned(nearby);
     const difference = Math.round(angleDifference(nearby.rotorAngle, nearby.requiredAngle));
@@ -986,16 +1611,13 @@
     ctx.font = "700 13px Segoe UI, sans-serif";
     ctx.fillText(`${Math.round(nearby.rotorAngle)}°  →  ${nearby.requiredAngle}°`, x + 13, y + 126);
 
-    const rotateLeft = { x: x + 150, y: y + 108, w: 29, h: 26 };
-    const rotateRight = { x: x + 193, y: y + 108, w: 29, h: 26 };
-    drawAirflowButton(rotateLeft, "‹");
-    drawAirflowButton(rotateRight, "›");
+    drawAirflowButton(buttons.rotateLeft, "‹");
+    drawAirflowButton(buttons.rotateRight, "›");
     ctx.fillStyle = "#849187";
     ctx.font = "8px Segoe UI, sans-serif";
-    ctx.fillText("Z", rotateLeft.x + 10, rotateLeft.y + 37);
-    ctx.fillText("C", rotateRight.x + 10, rotateRight.y + 37);
+    ctx.fillText("Z", buttons.rotateLeft.x + 10, buttons.rotateLeft.y + 37);
+    ctx.fillText("C", buttons.rotateRight.x + 10, buttons.rotateRight.y + 37);
 
-    ctx.fillStyle = "#273633";
     roundedRect(x + 13, y + 143, 209, 5, 3, "#273633");
     const fillWidth = nearby.windSpeed / 30 * 209;
     roundedRect(x + 13, y + 143, fillWidth, 5, 3, "#c2945a");
@@ -1055,6 +1677,10 @@
       first.y + first.h > second.y;
   }
 
+  function pointInRect(x, y, rect) {
+    return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+  }
+
   function draw() {
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
     drawBackground();
@@ -1064,6 +1690,10 @@
   }
 
   function movePlayer(delta) {
+    if (player.dropThroughTimer > 0) {
+      player.dropThroughTimer = Math.max(0, player.dropThroughTimer - delta);
+    }
+
     const left = keys.has("ArrowLeft") || keys.has("KeyA");
     const right = keys.has("ArrowRight") || keys.has("KeyD");
     player.vx = (right ? 1 : 0) - (left ? 1 : 0);
@@ -1072,7 +1702,7 @@
 
     player.x += player.vx * delta;
     player.x = Math.max(12, Math.min(WIDTH - player.w - 12, player.x));
-    const solidEquipment = equipment.map((station) => station.collisionBounds);
+    const solidEquipment = equipment.map((station) => station.collisionBounds).filter(Boolean);
     if (player.vx !== 0) {
       for (const obstacle of solidEquipment) {
         if (rectanglesOverlap(getPlayerBounds(), obstacle)) {
@@ -1090,6 +1720,7 @@
     if (player.vy >= 0) {
       let landingY = Infinity;
       for (const platform of platforms) {
+        if (platform.kind !== "floor" && player.dropThroughTimer > 0) continue;
         const platformRect = { x: platform.x, y: platform.y, w: platform.w, h: platform.h };
         const crossedTop = previousBottom <= platform.y && player.y + player.h >= platform.y;
         if (rectanglesOverlap(getPlayerBounds(), { ...platformRect, y: platform.y - 0.01, h: 0.02 }) && crossedTop) {
@@ -1144,14 +1775,28 @@
   }
 
   function onKeyDown(event) {
-    const controlled = ["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "KeyA", "KeyD", "KeyW", "KeyE", "KeyQ", "KeyR", "KeyZ", "KeyC", "Enter"];
+    const controlled = [
+      "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space",
+      "KeyA", "KeyD", "KeyW", "KeyS", "KeyE", "KeyQ", "KeyR", "KeyZ", "KeyC",
+      "Enter", "Digit1", "Digit2"
+    ];
     if (controlled.includes(event.code)) event.preventDefault();
     keys.add(event.code);
-    if (gameState === "victory" && level === 1 && event.code === "Enter" && !event.repeat) {
-      startLevelTwo();
+
+    if (event.code === "Digit1" && !event.repeat) {
+      startLevel(1);
+      return;
+    }
+    if (event.code === "Digit2" && !event.repeat) {
+      startLevel(2);
+      return;
+    }
+    if (gameState === "victory" && event.code === "Enter" && !event.repeat) {
+      startLevel(level === 1 ? 2 : 2);
       return;
     }
     if (gameState !== "playing") return;
+
     if (event.code === "KeyE" && !event.repeat) {
       const nearby = getNearbyEquipment();
       if (nearby) nearby.active = !nearby.active;
@@ -1160,6 +1805,9 @@
     if (event.code === "KeyR" && !event.repeat) adjustAirflow(getNearbyEquipment(), 1);
     if (event.code === "KeyZ" && !event.repeat) adjustRotor(getNearbyEquipment(), -10);
     if (event.code === "KeyC" && !event.repeat) adjustRotor(getNearbyEquipment(), 10);
+    if ((event.code === "ArrowDown" || event.code === "KeyS") && !event.repeat) {
+      player.dropThroughTimer = 0.24;
+    }
     if ((event.code === "ArrowUp" || event.code === "KeyW" || event.code === "Space") &&
         !event.repeat && player.grounded) {
       player.vy = -player.jump;
@@ -1172,24 +1820,37 @@
   window.addEventListener("keyup", (event) => keys.delete(event.code));
   window.addEventListener("blur", () => keys.clear());
   canvas.addEventListener("click", (event) => {
-    if (gameState !== "playing") return;
-    const nearby = getNearbyEquipment();
-    if (!nearby) return;
     const bounds = canvas.getBoundingClientRect();
     const x = (event.clientX - bounds.left) * WIDTH / bounds.width;
     const y = (event.clientY - bounds.top) * HEIGHT / bounds.height;
-    const panelX = 1015;
-    const panelY = level === 1 ? 132 : 430;
-    if (x >= panelX + 150 && x <= panelX + 179 && y >= panelY + 48 && y <= panelY + 75) {
+
+    const pills = getLevelSelectorRects();
+    if (pointInRect(x, y, pills.l1)) {
+      startLevel(1);
+      return;
+    }
+    if (pointInRect(x, y, pills.l2)) {
+      startLevel(2);
+      return;
+    }
+
+    if (gameState !== "playing") return;
+    const nearby = getNearbyEquipment();
+    if (!nearby) return;
+    const buttons = getAirflowButtons(getAnemometerPanelRect());
+    if (pointInRect(x, y, buttons.minus)) {
       adjustAirflow(nearby, -1);
-    } else if (x >= panelX + 193 && x <= panelX + 222 && y >= panelY + 48 && y <= panelY + 75) {
+    } else if (pointInRect(x, y, buttons.plus)) {
       adjustAirflow(nearby, 1);
-    } else if (x >= panelX + 150 && x <= panelX + 179 && y >= panelY + 108 && y <= panelY + 134) {
+    } else if (pointInRect(x, y, buttons.rotateLeft)) {
       adjustRotor(nearby, -10);
-    } else if (x >= panelX + 193 && x <= panelX + 222 && y >= panelY + 108 && y <= panelY + 134) {
+    } else if (pointInRect(x, y, buttons.rotateRight)) {
       adjustRotor(nearby, 10);
     }
   });
+
+  const initialLevel = new URLSearchParams(window.location.search).get("level") === "2" ? 2 : 1;
+  startLevel(initialLevel);
   resizeCanvas();
   window.requestAnimationFrame(frame);
 })();
