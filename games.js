@@ -27,9 +27,9 @@
     facing: 1
   };
   const equipment = [
-    { x: 250, y: 510, active: true, windSpeed: 8, rotation: 0, name: "TURBINE 01" },
-    { x: 688, y: 510, active: true, windSpeed: 12, rotation: 0, name: "TURBINE 02" },
-    { x: 1102, y: 510, active: true, windSpeed: 16, rotation: 0, name: "TURBINE 03" }
+    { x: 250, y: 510, active: true, windSpeed: 8, rotation: 0, rotorAngle: 0, requiredAngle: 40, name: "TURBINE 01" },
+    { x: 688, y: 510, active: true, windSpeed: 12, rotation: 0, rotorAngle: 0, requiredAngle: 140, name: "TURBINE 02" },
+    { x: 1102, y: 510, active: true, windSpeed: 16, rotation: 0, rotorAngle: 0, requiredAngle: 270, name: "TURBINE 03" }
   ];
   let lastTime = 0;
   let elapsed = 0;
@@ -149,6 +149,7 @@
 
       const wheelY = y + h - 75;
       const turbine = equipment[index];
+      drawCupRotor(x + w / 2, y + 80, 20, turbine);
       drawFlywheel(
         x + w / 2,
         wheelY,
@@ -184,6 +185,72 @@
       ctx.lineTo(x - 6, y + h - 16);
       ctx.stroke();
     });
+  }
+
+  function drawCupRotor(x, y, radius, station) {
+    const aligned = isAligned(station);
+    const stateColor = aligned ? "#8ec28b" : "#c77b59";
+    const targetAngle = station.requiredAngle * Math.PI / 180;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + 7, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(12, 20, 23, 0.86)";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = stateColor;
+    ctx.stroke();
+
+    const targetX = Math.cos(targetAngle) * (radius + 12);
+    const targetY = Math.sin(targetAngle) * (radius + 12);
+    line(0, 0, targetX, targetY, "#e1c47b", 2);
+    ctx.beginPath();
+    ctx.arc(targetX, targetY, 3, 0, Math.PI * 2);
+    ctx.fillStyle = "#e1c47b";
+    ctx.fill();
+
+    ctx.rotate((station.rotorAngle * Math.PI / 180) + station.rotation * 0.7);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = stateColor;
+    ctx.fillStyle = aligned ? "#a5ce8d" : "#c68e65";
+    for (let cup = 0; cup < 3; cup += 1) {
+      const angle = cup * Math.PI * 2 / 3;
+      const cupX = Math.cos(angle) * radius;
+      const cupY = Math.sin(angle) * radius;
+      line(0, 0, cupX, cupY, "#b8aa7b", 2);
+      ctx.beginPath();
+      ctx.arc(cupX, cupY, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cupX + Math.cos(angle) * 2, cupY + Math.sin(angle) * 2, 2, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(30, 43, 39, 0.7)";
+      ctx.fill();
+      ctx.fillStyle = aligned ? "#a5ce8d" : "#c68e65";
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, 4, 0, Math.PI * 2);
+    ctx.fillStyle = "#d9c487";
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = stateColor;
+    ctx.fillRect(x - 4, y + radius + 9, 8, 3);
+  }
+
+  function angleDifference(angle, target) {
+    return Math.abs(((angle - target + 540) % 360) - 180);
+  }
+
+  function isAligned(station) {
+    return angleDifference(station.rotorAngle, station.requiredAngle) <= 10;
+  }
+
+  function adjustRotor(station, amount) {
+    if (station) {
+      station.rotorAngle = (station.rotorAngle + amount + 360) % 360;
+    }
   }
 
   function drawFlywheel(x, y, radius, rotation) {
@@ -481,8 +548,8 @@
     ctx.fillStyle = "#86978c";
     ctx.font = "700 9px Segoe UI, sans-serif";
     ctx.fillText("GENERATOR OUTPUT", 1066, 66);
-    const activeCount = equipment.filter((station) => station.active).length;
-    const output = 27 + activeCount * 24;
+    const alignedCount = equipment.filter((station) => station.active && isAligned(station)).length;
+    const output = 22 + alignedCount * 24;
     ctx.fillStyle = "#dbbd79";
     ctx.font = "700 15px Segoe UI, sans-serif";
     ctx.fillText(`${output}%`, 1066, 86);
@@ -515,7 +582,7 @@
   function drawAirflowPanel(nearby) {
     const x = 1015;
     const y = 132;
-    roundedRect(x, y, 237, 96, 7, "rgba(14, 23, 27, 0.9)", "rgba(164, 177, 151, 0.45)");
+    roundedRect(x, y, 237, 157, 7, "rgba(14, 23, 27, 0.92)", "rgba(164, 177, 151, 0.45)");
     ctx.fillStyle = "#85968b";
     ctx.font = "700 9px Segoe UI, sans-serif";
     ctx.textAlign = "left";
@@ -527,7 +594,7 @@
       ctx.fillText("Move close to a rotor to tune it", x + 13, y + 44);
       ctx.fillStyle = "#78867e";
       ctx.font = "9px Segoe UI, sans-serif";
-      ctx.fillText("Q / R  OR  USE THE +/- CONTROLS", x + 13, y + 68);
+      ctx.fillText("Q / R AIRFLOW   ·   Z / C ALIGNMENT", x + 13, y + 68);
       ctx.textAlign = "left";
       return;
     }
@@ -551,10 +618,28 @@
     ctx.fillText("Q", minus.x + 10, minus.y + 39);
     ctx.fillText("R", plus.x + 10, plus.y + 39);
 
+    const aligned = isAligned(nearby);
+    const difference = Math.round(angleDifference(nearby.rotorAngle, nearby.requiredAngle));
+    ctx.fillStyle = aligned ? "#9dc98a" : "#d28b68";
+    ctx.font = "700 9px Segoe UI, sans-serif";
+    ctx.fillText(aligned ? "ALIGNMENT  /  LOCKED" : `ALIGNMENT  /  ${difference}° OFF TARGET`, x + 13, y + 102);
+    ctx.fillStyle = "#e3c782";
+    ctx.font = "700 13px Segoe UI, sans-serif";
+    ctx.fillText(`${Math.round(nearby.rotorAngle)}°  →  ${nearby.requiredAngle}°`, x + 13, y + 126);
+
+    const rotateLeft = { x: x + 150, y: y + 108, w: 29, h: 26 };
+    const rotateRight = { x: x + 193, y: y + 108, w: 29, h: 26 };
+    drawAirflowButton(rotateLeft, "‹");
+    drawAirflowButton(rotateRight, "›");
+    ctx.fillStyle = "#849187";
+    ctx.font = "8px Segoe UI, sans-serif";
+    ctx.fillText("Z", rotateLeft.x + 10, rotateLeft.y + 37);
+    ctx.fillText("C", rotateRight.x + 10, rotateRight.y + 37);
+
     ctx.fillStyle = "#273633";
-    roundedRect(x + 13, y + 79, 209, 5, 3, "#273633");
+    roundedRect(x + 13, y + 143, 209, 5, 3, "#273633");
     const fillWidth = nearby.windSpeed / 30 * 209;
-    roundedRect(x + 13, y + 79, fillWidth, 5, 3, "#c2945a");
+    roundedRect(x + 13, y + 143, fillWidth, 5, 3, "#c2945a");
   }
 
   function drawAirflowButton(button, label) {
@@ -628,7 +713,10 @@
     lastTime = timestamp;
     elapsed += delta;
     equipment.forEach((station) => {
-      if (station.active) station.rotation += station.windSpeed * delta * 0.22;
+      if (station.active) {
+        const alignmentEfficiency = isAligned(station) ? 1 : 0.22;
+        station.rotation += station.windSpeed * alignmentEfficiency * delta * 0.22;
+      }
     });
     movePlayer(delta);
     draw();
@@ -636,7 +724,7 @@
   }
 
   function onKeyDown(event) {
-    const controlled = ["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "KeyA", "KeyD", "KeyW", "KeyE", "KeyQ", "KeyR"];
+    const controlled = ["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "KeyA", "KeyD", "KeyW", "KeyE", "KeyQ", "KeyR", "KeyZ", "KeyC"];
     if (controlled.includes(event.code)) event.preventDefault();
     keys.add(event.code);
     if (event.code === "KeyE" && !event.repeat) {
@@ -645,6 +733,8 @@
     }
     if (event.code === "KeyQ" && !event.repeat) adjustAirflow(getNearbyEquipment(), -1);
     if (event.code === "KeyR" && !event.repeat) adjustAirflow(getNearbyEquipment(), 1);
+    if (event.code === "KeyZ" && !event.repeat) adjustRotor(getNearbyEquipment(), -10);
+    if (event.code === "KeyC" && !event.repeat) adjustRotor(getNearbyEquipment(), 10);
     if ((event.code === "ArrowUp" || event.code === "KeyW" || event.code === "Space") &&
         !event.repeat && player.grounded) {
       player.vy = -player.jump;
@@ -668,6 +758,10 @@
       adjustAirflow(nearby, -1);
     } else if (x >= panelX + 193 && x <= panelX + 222 && y >= panelY + 48 && y <= panelY + 75) {
       adjustAirflow(nearby, 1);
+    } else if (x >= panelX + 150 && x <= panelX + 179 && y >= panelY + 108 && y <= panelY + 134) {
+      adjustRotor(nearby, -10);
+    } else if (x >= panelX + 193 && x <= panelX + 222 && y >= panelY + 108 && y <= panelY + 134) {
+      adjustRotor(nearby, 10);
     }
   });
   resizeCanvas();
