@@ -27,9 +27,9 @@
     facing: 1
   };
   const equipment = [
-    { x: 250, y: 510, active: false, name: "TURBINE 01" },
-    { x: 688, y: 510, active: false, name: "TURBINE 02" },
-    { x: 1102, y: 510, active: false, name: "TURBINE 03" }
+    { x: 250, y: 510, active: true, windSpeed: 8, rotation: 0, name: "TURBINE 01" },
+    { x: 688, y: 510, active: true, windSpeed: 12, rotation: 0, name: "TURBINE 02" },
+    { x: 1102, y: 510, active: true, windSpeed: 16, rotation: 0, name: "TURBINE 03" }
   ];
   let lastTime = 0;
   let elapsed = 0;
@@ -153,7 +153,7 @@
         x + w / 2,
         wheelY,
         Math.min(w * 0.34, 43),
-        elapsed * (turbine.active ? 1.8 : 0.2) * (index % 2 ? -1 : 1)
+        turbine.rotation * (index % 2 ? -1 : 1)
       );
       if (turbine.active) {
         ctx.fillStyle = "rgba(224, 179, 99, 0.2)";
@@ -269,10 +269,10 @@
   }
 
   function drawGauges() {
-    drawGauge(78, 365, 35, 14 + Math.sin(elapsed * 0.7) * 2, "WIND", "m/s");
+    drawGauge(78, 365, 35, equipment[0].windSpeed, "WIND", "m/s");
     drawGauge(501, 263, 29, 9 + Math.cos(elapsed * 0.5) * 1.5, "FLOW", "m³/s");
-    drawGauge(869, 323, 31, 18 + Math.sin(elapsed * 0.42) * 2, "WIND", "m/s");
-    drawGauge(1196, 398, 26, 12 + Math.cos(elapsed * 0.65) * 1.4, "RPM", "x100");
+    drawGauge(869, 323, 31, equipment[1].windSpeed, "WIND", "m/s");
+    drawGauge(1196, 398, 26, equipment[2].windSpeed, "WIND", "m/s");
   }
 
   function drawGauge(x, y, r, value, label, unit) {
@@ -307,7 +307,7 @@
     ctx.fillText(label, 0, r + 14);
     ctx.fillStyle = "#d4bd86";
     ctx.font = "8px Segoe UI, sans-serif";
-    ctx.fillText(unit, 0, 6);
+    ctx.fillText(`${value.toFixed(0)} ${unit}`, 0, 5);
     ctx.restore();
   }
 
@@ -482,7 +482,7 @@
     ctx.font = "700 9px Segoe UI, sans-serif";
     ctx.fillText("GENERATOR OUTPUT", 1066, 66);
     const activeCount = equipment.filter((station) => station.active).length;
-    const output = 63 + activeCount * 12;
+    const output = 27 + activeCount * 24;
     ctx.fillStyle = "#dbbd79";
     ctx.font = "700 15px Segoe UI, sans-serif";
     ctx.fillText(`${output}%`, 1066, 86);
@@ -497,6 +497,7 @@
     ctx.textAlign = "left";
 
     const nearby = getNearbyEquipment();
+    drawAirflowPanel(nearby);
     if (nearby) {
       const prompt = nearby.active ? `E  STOP ${nearby.name}` : `E  START ${nearby.name}`;
       ctx.font = "700 11px Segoe UI, sans-serif";
@@ -508,6 +509,66 @@
       ctx.textAlign = "center";
       ctx.fillText(prompt, promptX + width / 2, promptY + 16);
       ctx.textAlign = "left";
+    }
+  }
+
+  function drawAirflowPanel(nearby) {
+    const x = 1015;
+    const y = 132;
+    roundedRect(x, y, 237, 96, 7, "rgba(14, 23, 27, 0.9)", "rgba(164, 177, 151, 0.45)");
+    ctx.fillStyle = "#85968b";
+    ctx.font = "700 9px Segoe UI, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("ANEMOMETER  /  AIRFLOW", x + 13, y + 18);
+
+    if (!nearby) {
+      ctx.fillStyle = "#b88a5b";
+      ctx.font = "11px Segoe UI, sans-serif";
+      ctx.fillText("Move close to a rotor to tune it", x + 13, y + 44);
+      ctx.fillStyle = "#78867e";
+      ctx.font = "9px Segoe UI, sans-serif";
+      ctx.fillText("Q / R  OR  USE THE +/- CONTROLS", x + 13, y + 68);
+      ctx.textAlign = "left";
+      return;
+    }
+
+    ctx.fillStyle = nearby.active ? "#c8aa70" : "#7f8a82";
+    ctx.font = "700 10px Segoe UI, sans-serif";
+    ctx.fillText(`${nearby.name}  ·  ${nearby.active ? "RUNNING" : "STANDBY"}`, x + 13, y + 38);
+    ctx.fillStyle = "#e3c782";
+    ctx.font = "700 21px Segoe UI, sans-serif";
+    ctx.fillText(nearby.windSpeed.toFixed(1), x + 13, y + 69);
+    ctx.fillStyle = "#9eab9e";
+    ctx.font = "9px Segoe UI, sans-serif";
+    ctx.fillText("m/s", x + 63, y + 68);
+
+    const minus = { x: x + 150, y: y + 48, w: 29, h: 27 };
+    const plus = { x: x + 193, y: y + 48, w: 29, h: 27 };
+    drawAirflowButton(minus, "−");
+    drawAirflowButton(plus, "+");
+    ctx.fillStyle = "#849187";
+    ctx.font = "8px Segoe UI, sans-serif";
+    ctx.fillText("Q", minus.x + 10, minus.y + 39);
+    ctx.fillText("R", plus.x + 10, plus.y + 39);
+
+    ctx.fillStyle = "#273633";
+    roundedRect(x + 13, y + 79, 209, 5, 3, "#273633");
+    const fillWidth = nearby.windSpeed / 30 * 209;
+    roundedRect(x + 13, y + 79, fillWidth, 5, 3, "#c2945a");
+  }
+
+  function drawAirflowButton(button, label) {
+    roundedRect(button.x, button.y, button.w, button.h, 4, "#34413c", "#869079");
+    ctx.fillStyle = "#e4c782";
+    ctx.font = "700 17px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(label, button.x + button.w / 2, button.y + 19);
+    ctx.textAlign = "left";
+  }
+
+  function adjustAirflow(station, amount) {
+    if (station) {
+      station.windSpeed = Math.max(0, Math.min(30, station.windSpeed + amount));
     }
   }
 
@@ -566,19 +627,24 @@
     const delta = lastTime ? Math.min((timestamp - lastTime) / 1000, 0.033) : 0;
     lastTime = timestamp;
     elapsed += delta;
+    equipment.forEach((station) => {
+      if (station.active) station.rotation += station.windSpeed * delta * 0.22;
+    });
     movePlayer(delta);
     draw();
     window.requestAnimationFrame(frame);
   }
 
   function onKeyDown(event) {
-    const controlled = ["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "KeyA", "KeyD", "KeyW", "KeyE"];
+    const controlled = ["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "KeyA", "KeyD", "KeyW", "KeyE", "KeyQ", "KeyR"];
     if (controlled.includes(event.code)) event.preventDefault();
     keys.add(event.code);
     if (event.code === "KeyE" && !event.repeat) {
       const nearby = getNearbyEquipment();
       if (nearby) nearby.active = !nearby.active;
     }
+    if (event.code === "KeyQ" && !event.repeat) adjustAirflow(getNearbyEquipment(), -1);
+    if (event.code === "KeyR" && !event.repeat) adjustAirflow(getNearbyEquipment(), 1);
     if ((event.code === "ArrowUp" || event.code === "KeyW" || event.code === "Space") &&
         !event.repeat && player.grounded) {
       player.vy = -player.jump;
@@ -590,6 +656,20 @@
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", (event) => keys.delete(event.code));
   window.addEventListener("blur", () => keys.clear());
+  canvas.addEventListener("click", (event) => {
+    const nearby = getNearbyEquipment();
+    if (!nearby) return;
+    const bounds = canvas.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) * WIDTH / bounds.width;
+    const y = (event.clientY - bounds.top) * HEIGHT / bounds.height;
+    const panelX = 1015;
+    const panelY = 132;
+    if (x >= panelX + 150 && x <= panelX + 179 && y >= panelY + 48 && y <= panelY + 75) {
+      adjustAirflow(nearby, -1);
+    } else if (x >= panelX + 193 && x <= panelX + 222 && y >= panelY + 48 && y <= panelY + 75) {
+      adjustAirflow(nearby, 1);
+    }
+  });
   resizeCanvas();
   window.requestAnimationFrame(frame);
 })();
