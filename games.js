@@ -7,7 +7,7 @@
   const ctx = canvas.getContext("2d");
   const keys = new Set();
 
-  const calibrationDuration = 3;
+  const calibrationDuration = 2.5;
   const generatorActivationDuration = 3;
   const windTolerance = 0.5;
   const SHADOW_DELAY = 3;
@@ -20,6 +20,7 @@
       title: "LEVEL 01",
       subtitle: "THE TURBINE PIT",
       pageTitle: "Hydro Station — Level 1",
+      timeLimit: 65,
       playerStart: { x: 111, y: 488 },
       platforms: [
         { x: 0, y: 608, w: 1280, h: 112, kind: "floor" },
@@ -42,7 +43,7 @@
       standaloneRotors: [],
       bulkheads: [],
       calibrationGroups: [
-        { name: "ALL TOWERS", stationIndexes: [0, 1, 2], targetWindSpeed: null, progress: 0 }
+        { name: "ALL TOWERS", stationIndexes: [0, 1, 2], targetWindSpeed: null, deadline: 65, progress: 0 }
       ],
       coilAssemblies: [
         { x: 279, y: 393, scale: 0.94, stationIndex: 0 },
@@ -66,6 +67,7 @@
       title: "LEVEL 02",
       subtitle: "TWIN-LANE CHAMBER",
       pageTitle: "Hydro Station — Level 2",
+      timeLimit: 95,
       playerStart: { x: 44, y: 548 },
       platforms: [
         // Lower service floor
@@ -131,8 +133,8 @@
         }
       ],
       calibrationGroups: [
-        { name: "LOWER LANE", stationIndexes: [0, 1, 4], targetWindSpeed: 12, progress: 0 },
-        { name: "UPPER LANE", stationIndexes: [2, 3, 5], targetWindSpeed: 18, progress: 0 }
+        { name: "LOWER LANE", stationIndexes: [0, 1, 4], targetWindSpeed: 12, deadline: 75, progress: 0 },
+        { name: "UPPER LANE", stationIndexes: [2, 3, 5], targetWindSpeed: 18, deadline: 95, progress: 0 }
       ],
       coilAssemblies: [
         { x: 272, y: 416, scale: 0.88, stationIndex: 0 },
@@ -236,6 +238,9 @@
   let lastCalibrationReady = false;
   let gameState = "playing";
   let generatorActivationTime = 0;
+  let timeRemaining = 65;
+  let totalTimeLimit = 65;
+  let timeoutReason = "";
 
   function createStation(config) {
     return {
@@ -303,6 +308,9 @@
     calibrationProgress = 0;
     lastCalibrationReady = false;
     generatorActivationTime = 0;
+    totalTimeLimit = config.timeLimit || 65;
+    timeRemaining = totalTimeLimit;
+    timeoutReason = "";
     platforms = config.platforms;
     turbineTowers = config.towers;
     bulkheads = config.bulkheads || [];
@@ -310,6 +318,9 @@
     calibrationGroups = config.calibrationGroups.map((group) => ({
       ...group,
       stationIndexes: [...group.stationIndexes],
+      deadline: group.deadline || totalTimeLimit,
+      timeRemaining: group.deadline || totalTimeLimit,
+      locked: false,
       progress: 0
     }));
     player.x = config.playerStart.x;
@@ -1397,9 +1408,29 @@
 
   function getLevelSelectorRects() {
     return {
+      retry: { x: 143, y: 52, w: 28, h: 18 },
       l1: { x: 175, y: 52, w: 28, h: 18 },
       l2: { x: 207, y: 52, w: 28, h: 18 }
     };
+  }
+
+  function getTimeoutRestartButton() {
+    return { x: 545, y: 408, w: 190, h: 36 };
+  }
+
+  function formatCountdown(seconds) {
+    const clamped = Math.max(0, seconds);
+    if (clamped < 10) return `${clamped.toFixed(1)}s`;
+    const mins = Math.floor(clamped / 60);
+    const secs = Math.floor(clamped % 60);
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function getUrgentTimeRemaining() {
+    const activeGroupTimes = calibrationGroups
+      .filter((group) => !group.locked)
+      .map((group) => group.timeRemaining);
+    return Math.min(timeRemaining, ...activeGroupTimes);
   }
 
   function getAnemometerPanelRect() {
@@ -1430,14 +1461,15 @@
     ctx.fillStyle = "#c5d0bf";
     ctx.font = "700 11px Segoe UI, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("HYDRO STATION / SEC 04", cardX + 14, cardY + 21);
+    ctx.fillText("HYDRO SEC 04", cardX + 14, cardY + 21);
 
-    // Clickable L1 / L2 level selector pills
+    // Clickable RST / L1 / L2 selector pills
     const pills = getLevelSelectorRects();
     [
+      { rect: pills.retry, label: "RST", active: false, accent: true },
       { rect: pills.l1, label: "L1", active: level === 1 },
       { rect: pills.l2, label: "L2", active: level === 2 }
-    ].forEach(({ rect, label, active }) => {
+    ].forEach(({ rect, label, active, accent }) => {
       roundedRect(
         rect.x,
         rect.y,
@@ -1445,9 +1477,9 @@
         rect.h,
         4,
         active ? "#9f7f4e" : "#223030",
-        active ? "#e3c782" : "rgba(154, 169, 154, 0.35)"
+        active ? "#e3c782" : (accent ? "rgba(211, 183, 123, 0.45)" : "rgba(154, 169, 154, 0.35)")
       );
-      ctx.fillStyle = active ? "#121b1e" : "#95a399";
+      ctx.fillStyle = active ? "#121b1e" : (accent ? "#d3b77b" : "#95a399");
       ctx.font = "700 9px Segoe UI, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(label, rect.x + rect.w / 2, rect.y + 12);
@@ -1471,12 +1503,12 @@
     // Generator output card
     const outX = level === 1 ? 1052 : 932;
     const outY = level === 1 ? 48 : 44;
-    const outW = level === 1 ? 199 : 324;
-    const outH = level === 1 ? 48 : 54;
+    const outW = level === 1 ? 199 : 184;
+    const outH = 76;
     roundedRect(outX, outY, outW, outH, 7, "rgba(14, 23, 27, 0.86)", "rgba(164, 177, 151, 0.35)");
     ctx.fillStyle = "#86978c";
     ctx.font = "700 9px Segoe UI, sans-serif";
-    ctx.fillText(level === 1 ? "GENERATOR OUTPUT" : "CHAMBER GRID OUTPUT", outX + 14, outY + 18);
+    ctx.fillText(level === 1 ? "GENERATOR OUTPUT" : "CHAMBER OUTPUT", outX + 14, outY + 18);
 
     const alignedCount = equipment.filter((station) => station.active && isAligned(station)).length;
     const totalWind = equipment.reduce((sum, station) => sum + station.windSpeed, 0);
@@ -1489,34 +1521,34 @@
     if (gameState === "victory") output = 100;
 
     ctx.fillStyle = "#dbbd79";
-    ctx.font = "700 15px Segoe UI, sans-serif";
-    ctx.fillText(`${output}%`, outX + 14, outY + 40);
+    ctx.font = "700 17px Segoe UI, sans-serif";
+    ctx.fillText(`${output}%`, outX + 14, outY + 41);
 
-    const barX = outX + 54;
-    const barW = outW - 70;
-    roundedRect(barX, outY + 30, barW, 8, 4, "#2c3b39");
-    roundedRect(barX, outY + 30, Math.min(barW, (output / 100) * barW) + Math.sin(elapsed * 0.6) * 2, 8, 4, "#b28c58");
+    const barX = outX + 58;
+    const barW = outW - 72;
+    roundedRect(barX, outY + 31, barW, 8, 4, "#2c3b39");
+    roundedRect(barX, outY + 31, Math.min(barW, (output / 100) * barW) + Math.sin(elapsed * 0.6) * 2, 8, 4, "#b28c58");
 
     if (level === 2) {
       const mw = (totalWind * 1.45).toFixed(1);
       const hz = (59.2 + (output / 100) * 0.8).toFixed(1);
       ctx.fillStyle = "#c8d3c3";
-      ctx.font = "700 9px Segoe UI, sans-serif";
+      ctx.font = "700 8px Segoe UI, sans-serif";
       ctx.textAlign = "right";
-      ctx.fillText(`${mw} MW · ${hz} Hz`, outX + outW - 14, outY + 18);
+      ctx.fillText(`${mw} MW · ${hz} Hz`, outX + outW - 12, outY + 18);
       ctx.textAlign = "left";
     }
 
-    ctx.fillStyle = alignedCount === equipment.length ? "#9dc98a" : "rgba(206, 220, 206, 0.68)";
-    ctx.font = "10px Segoe UI, sans-serif";
-    ctx.textAlign = "right";
+    ctx.fillStyle = alignedCount === equipment.length ? "#9dc98a" : "rgba(206, 220, 206, 0.72)";
+    ctx.font = "8px Segoe UI, sans-serif";
     const stationWord = level === 1 ? "TOWERS" : "STATIONS";
     ctx.fillText(
-      `${stationWord} ${alignedCount}/${equipment.length} LOCKED  ·  FLOW ${totalWind.toFixed(1)} / ${totalGoalWind.toFixed(1)} m/s`,
-      level === 1 ? 1247 : 1252,
-      level === 1 ? 116 : 114
+      `${stationWord} ${alignedCount}/${equipment.length} · ${totalWind.toFixed(1)}/${totalGoalWind.toFixed(1)} m/s`,
+      outX + 14,
+      outY + 62
     );
-    ctx.textAlign = "left";
+
+    drawCountdownHud();
 
     const nearby = getNearbyEquipment();
     drawObjectiveMarkers(nearby);
@@ -1551,8 +1583,70 @@
       ctx.fillText(prompt, promptX + width / 2, promptY + 16);
       ctx.textAlign = "left";
     }
-    if (gameState === "generatorStarting" || gameState === "victory") {
+    if (gameState === "timeout" || gameState === "generatorStarting" || gameState === "victory") {
       drawCompletionOverlay();
+    }
+  }
+
+  function drawCountdownHud() {
+    const x = level === 1 ? 882 : 1124;
+    const y = level === 1 ? 48 : 44;
+    const w = level === 1 ? 156 : 132;
+    const h = 76;
+
+    const urgent = getUrgentTimeRemaining();
+    const isCritical = gameState === "playing" && urgent <= 12;
+    const isWarning = gameState === "playing" && urgent <= 25;
+    const pulse = 0.55 + Math.sin(elapsed * (isCritical ? 12 : 6)) * 0.45;
+    const lockedGroups = calibrationGroups.filter((group) => group.locked).length;
+    const accent = gameState === "victory" || gameState === "generatorStarting"
+      ? "#9dc98a"
+      : (isCritical ? "#ff6b57" : (isWarning ? "#e8b85b" : "#e1c487"));
+    const bg = isCritical ? "rgba(32, 15, 16, 0.92)" : "rgba(14, 23, 27, 0.88)";
+    const border = isCritical
+      ? `rgba(255, 107, 87, ${0.55 + pulse * 0.4})`
+      : (isWarning ? "rgba(232, 184, 91, 0.68)" : "rgba(164, 177, 151, 0.42)");
+
+    // Timer critical warning vignette pulse at screen edges
+    if (isCritical) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(232, 118, 82, ${0.14 + pulse * 0.16})`;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, WIDTH - 8, HEIGHT - 8);
+      ctx.restore();
+    }
+
+    roundedRect(x, y, w, h, 7, bg, border);
+    ctx.fillStyle = accent;
+    ctx.fillRect(x, y, 4, h);
+
+    ctx.fillStyle = isCritical ? "#ff927d" : "#91a398";
+    ctx.font = "700 8px Segoe UI, sans-serif";
+    ctx.fillText(isCritical ? "⚠ TIME CRITICAL" : "DEADLINE", x + 12, y + 17);
+
+    ctx.fillStyle = accent;
+    ctx.font = `700 ${isCritical ? 21 : 20}px Segoe UI, sans-serif`;
+    ctx.fillText(formatCountdown(timeRemaining), x + 12, y + 43);
+
+    // Dual-target group lock indicator pips + countdown bar
+    ctx.fillStyle = "#b8c7b8";
+    ctx.font = "700 8px Segoe UI, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(`GRP ${lockedGroups}/${calibrationGroups.length}`, x + w - 11, y + 17);
+    ctx.textAlign = "left";
+
+    const ratio = Math.max(0, Math.min(1, timeRemaining / Math.max(totalTimeLimit, 1)));
+    roundedRect(x + 12, y + 54, w - 24, 6, 3, "#273633");
+    roundedRect(x + 12, y + 54, (w - 24) * ratio, 6, 3, accent);
+
+    if (isWarning) {
+      ctx.fillStyle = accent;
+      ctx.font = "700 7px Segoe UI, sans-serif";
+      ctx.fillText(isCritical ? "SYNC NOW!" : "LOW TIME", x + 12, y + 70);
+    } else {
+      ctx.fillStyle = "#88988d";
+      ctx.font = "700 7px Segoe UI, sans-serif";
+      ctx.fillText("X TO RESTART", x + 12, y + 70);
     }
   }
 
@@ -1588,6 +1682,8 @@
 
   function updateCalibration(delta) {
     if (gameState !== "playing") return;
+    timeRemaining = Math.max(0, timeRemaining - delta);
+
     const groupStates = calibrationGroups.map((group) => {
       const metrics = getGroupMetrics(group);
       if (metrics.ready) {
@@ -1595,14 +1691,30 @@
       } else {
         group.progress = Math.max(0, group.progress - delta * 0.55);
       }
-      return metrics.ready;
+      group.locked = metrics.ready && group.progress >= 1;
+      if (!group.locked) {
+        group.timeRemaining = Math.max(0, group.timeRemaining - delta);
+      }
+      return group.locked;
     });
+
     calibrationProgress = calibrationGroups.reduce((sum, group) => sum + group.progress, 0) /
       calibrationGroups.length;
-    lastCalibrationReady = groupStates.every(Boolean);
-    if (lastCalibrationReady && calibrationGroups.every((group) => group.progress >= 1)) {
+    lastCalibrationReady = calibrationGroups.every((group) => getGroupMetrics(group).ready);
+
+    if (groupStates.every(Boolean)) {
       gameState = "generatorStarting";
       generatorActivationTime = 0;
+      return;
+    }
+
+    const expiredGroup = calibrationGroups.find((group) => !group.locked && group.timeRemaining <= 0);
+    if (expiredGroup || timeRemaining <= 0) {
+      gameState = "timeout";
+      timeoutReason = expiredGroup
+        ? `${expiredGroup.name} DEADLINE EXPIRED`
+        : "CHAMBER CALIBRATION DEADLINE EXPIRED";
+      keys.clear();
     }
   }
 
@@ -1755,8 +1867,16 @@
       const y = 44;
       const width = 322;
       const metrics = getGroupMetrics(group);
-      const color = metrics.ready ? "#9dc98a" : "#c98768";
-      roundedRect(x, y, width, 76, 7, "rgba(14, 23, 27, 0.88)", "rgba(164, 177, 151, 0.42)");
+      const isCrit = !group.locked && group.timeRemaining <= 12;
+      const isWarn = !group.locked && group.timeRemaining <= 25;
+      const color = group.locked
+        ? "#9dc98a"
+        : (isCrit ? "#ff6b57" : (metrics.ready ? "#e1c47b" : "#c98768"));
+      const border = isCrit
+        ? `rgba(255, 107, 87, ${0.55 + Math.sin(elapsed * 12) * 0.35})`
+        : (isWarn ? "rgba(232, 184, 91, 0.58)" : "rgba(164, 177, 151, 0.42)");
+
+      roundedRect(x, y, width, 76, 7, "rgba(14, 23, 27, 0.88)", border);
       ctx.fillStyle = color;
       ctx.fillRect(x, y, 4, 76);
       ctx.textAlign = "left";
@@ -1764,10 +1884,14 @@
       ctx.font = "700 9px Segoe UI, sans-serif";
       ctx.fillText(`${group.name}  ·  TARGET ${String.fromCharCode(65 + index)}`, x + 13, y + 17);
 
-      ctx.fillStyle = "#91a398";
+      ctx.fillStyle = group.locked ? "#9dc98a" : (isCrit ? "#ff8f73" : (isWarn ? "#e8b85b" : "#91a398"));
       ctx.font = "700 8px Segoe UI, sans-serif";
       ctx.textAlign = "right";
-      ctx.fillText(`ROTORS ${metrics.alignedCount}/${metrics.totalCount}`, x + width - 13, y + 17);
+      ctx.fillText(
+        group.locked ? "LOCKED" : `DUE ${formatCountdown(group.timeRemaining)}`,
+        x + width - 13,
+        y + 17
+      );
       ctx.textAlign = "left";
 
       ctx.fillStyle = "#e3c782";
@@ -1775,12 +1899,26 @@
       ctx.fillText(`${metrics.average.toFixed(1)} m/s`, x + 13, y + 43);
       ctx.fillStyle = "#aab5a8";
       ctx.font = "9px Segoe UI, sans-serif";
-      ctx.fillText(`GOAL ${group.targetWindSpeed.toFixed(1)}  ·  Δ ${metrics.spread.toFixed(1)}`, x + 128, y + 41);
+      ctx.fillText(`GOAL ${group.targetWindSpeed.toFixed(1)}  ·  Δ ${metrics.spread.toFixed(1)}`, x + 116, y + 41);
+
+      // Station pips inside dual-target group card
+      group.stationIndexes.forEach((stationIndex, pipIndex) => {
+        const st = equipment[stationIndex];
+        const px = x + width - 74 + pipIndex * 22;
+        const ok = isStationCalibrated(stationIndex);
+        ctx.fillStyle = ok ? "#9dc98a" : (isAligned(st) ? "#e1c47b" : "#c98768");
+        ctx.font = "700 8px Segoe UI, sans-serif";
+        ctx.fillText(st.shortName, px, y + 41);
+      });
 
       ctx.fillStyle = color;
       ctx.font = "700 8px Segoe UI, sans-serif";
       ctx.fillText(
-        metrics.ready ? "LANE SYNCHRONIZED" : metrics.aligned ? "MATCH LANE TARGET" : "ALIGN LANE ROTORS",
+        group.locked
+          ? "TARGET LOCKED"
+          : (metrics.ready
+            ? `HOLDING ${Math.round(group.progress * 100)}%`
+            : (metrics.aligned ? "MATCH LANE TARGET" : "ALIGN LANE ROTORS")),
         x + 13,
         y + 62
       );
@@ -1790,6 +1928,39 @@
   }
 
   function drawCompletionOverlay() {
+    if (gameState === "timeout") {
+      roundedRect(398, 245, 484, 225, 10, "rgba(22, 13, 15, 0.96)", "#e06d53");
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ff8f73";
+      ctx.font = "700 11px Segoe UI, sans-serif";
+      ctx.fillText("⚠  CALIBRATION TIMED OUT", WIDTH / 2, 279);
+      ctx.fillStyle = "#f2d68d";
+      ctx.font = "700 28px Segoe UI, sans-serif";
+      ctx.fillText("DEADLINE EXPIRED", WIDTH / 2, 315);
+      ctx.fillStyle = "#d9c4be";
+      ctx.font = "11px Segoe UI, sans-serif";
+      ctx.fillText(timeoutReason || "Calibration groups not synchronized in time", WIDTH / 2, 342);
+
+      const groupSummary = calibrationGroups
+        .map((group) => `${group.name}: ${group.locked ? "LOCKED" : "INCOMPLETE"}`)
+        .join("   ·   ");
+      ctx.fillStyle = "#aeb8ac";
+      ctx.font = "700 10px Segoe UI, sans-serif";
+      ctx.fillText(groupSummary, WIDTH / 2, 372);
+
+      const btn = getTimeoutRestartButton();
+      roundedRect(btn.x, btn.y, btn.w, btn.h, 6, "#8c4a3c", "#f2a68d");
+      ctx.fillStyle = "#fff1e6";
+      ctx.font = "700 12px Segoe UI, sans-serif";
+      ctx.fillText("RESTART LEVEL", btn.x + btn.w / 2, btn.y + 22);
+
+      ctx.fillStyle = "#95a399";
+      ctx.font = "10px Segoe UI, sans-serif";
+      ctx.fillText("Press ENTER or X to restart", WIDTH / 2, 458);
+      ctx.textAlign = "left";
+      return;
+    }
+
     if (gameState === "generatorStarting") {
       const progress = Math.min(1, generatorActivationTime / generatorActivationDuration);
       roundedRect(398, 260, 484, 200, 10, "rgba(12, 21, 24, 0.96)", "#d2ae6c");
@@ -2616,7 +2787,7 @@
   function onKeyDown(event) {
     const controlled = [
       "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space",
-      "KeyA", "KeyD", "KeyW", "KeyS", "KeyE", "KeyQ", "KeyR", "KeyZ", "KeyC",
+      "KeyA", "KeyD", "KeyW", "KeyS", "KeyE", "KeyQ", "KeyR", "KeyZ", "KeyC", "KeyX",
       "Enter", "Digit1", "Digit2"
     ];
     if (controlled.includes(event.code)) event.preventDefault();
@@ -2628,6 +2799,14 @@
     }
     if (event.code === "Digit2" && !event.repeat) {
       startLevel(2);
+      return;
+    }
+    if (event.code === "KeyX" && !event.repeat) {
+      startLevel(level);
+      return;
+    }
+    if (gameState === "timeout" && event.code === "Enter" && !event.repeat) {
+      startLevel(level);
       return;
     }
     if (gameState === "victory" && event.code === "Enter" && !event.repeat) {
@@ -2668,12 +2847,20 @@
     const y = (event.clientY - bounds.top) * HEIGHT / bounds.height;
 
     const pills = getLevelSelectorRects();
+    if (pointInRect(x, y, pills.retry)) {
+      startLevel(level);
+      return;
+    }
     if (pointInRect(x, y, pills.l1)) {
       startLevel(1);
       return;
     }
     if (pointInRect(x, y, pills.l2)) {
       startLevel(2);
+      return;
+    }
+    if (gameState === "timeout" && pointInRect(x, y, getTimeoutRestartButton())) {
+      startLevel(level);
       return;
     }
 
