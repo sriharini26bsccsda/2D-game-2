@@ -10,6 +10,9 @@
   const calibrationDuration = 3;
   const generatorActivationDuration = 3;
   const windTolerance = 0.5;
+  const SHADOW_DELAY = 3;
+  const SHADOW_ARM_GRACE = 0.6;
+  const SHADOW_HIT_DURATION = 1.15;
 
   const LEVEL_CONFIGS = {
     1: {
@@ -190,12 +193,31 @@
     jumpBufferTimer: 0
   };
 
+  const shadow = {
+    x: 111,
+    y: 488,
+    w: 28,
+    h: 60,
+    vx: 0,
+    vy: 0,
+    facing: 1,
+    grounded: false,
+    active: false,
+    armed: false,
+    armTimer: 0,
+    timer: 0,
+    hitTimer: 0,
+    trailClock: 0
+  };
+
   let level = 1;
   let platforms = [];
   let turbineTowers = [];
   let bulkheads = [];
   let equipment = [];
   let calibrationGroups = [];
+  let playerHistory = [];
+  let shadowTrail = [];
   let lastTime = 0;
   let elapsed = 0;
   let calibrationProgress = 0;
@@ -287,8 +309,34 @@
     player.dropThroughTimer = 0;
     player.coyoteTimer = 0;
     player.jumpBufferTimer = 0;
+    resetShadow(config);
     keys.clear();
     document.title = config.pageTitle;
+  }
+
+  function resetShadow(config) {
+    shadow.x = config.playerStart.x;
+    shadow.y = config.playerStart.y;
+    shadow.vx = 0;
+    shadow.vy = 0;
+    shadow.facing = 1;
+    shadow.grounded = false;
+    shadow.active = false;
+    shadow.armed = false;
+    shadow.armTimer = 0;
+    shadow.timer = 0;
+    shadow.hitTimer = 0;
+    shadow.trailClock = 0;
+    playerHistory = [{
+      time: 0,
+      x: player.x,
+      y: player.y,
+      vx: 0,
+      vy: 0,
+      facing: player.facing,
+      grounded: player.grounded
+    }];
+    shadowTrail = [];
   }
 
   function resizeCanvas() {
@@ -1101,52 +1149,160 @@
     }
   }
 
-  function drawPlayer() {
-    const x = Math.round(player.x);
-    const y = Math.round(player.y);
+  const PLAYER_PALETTE = {
+    shadowAlpha: 0.28,
+    suit: "#bd7548",
+    suitStroke: "#e0aa68",
+    belt: "#364440",
+    pockets: "#e7c780",
+    arms: "#8b6044",
+    head: "#a77a57",
+    hat: "#d2a35c",
+    brim: "#efc47b",
+    eye: "#1b2b2d",
+    legs: "#34403b",
+    boots: "#d1b77f"
+  };
+
+  function drawWorkerSilhouette(x, y, vx, grounded, facing, palette) {
     ctx.save();
-    ctx.translate(x + player.w / 2, y);
-    ctx.scale(player.facing, 1);
-    const moving = Math.abs(player.vx) > 5 && player.grounded;
+    ctx.translate(Math.round(x) + player.w / 2, Math.round(y));
+    ctx.scale(facing, 1);
+    const moving = Math.abs(vx) > 5 && grounded;
     const stride = moving ? Math.sin(elapsed * 15) * 4 : 0;
-    const airborne = !player.grounded;
+    const airborne = !grounded;
     const armSwing = moving ? Math.sin(elapsed * 15) * 3 : 0;
 
-    ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+    ctx.fillStyle = `rgba(0, 0, 0, ${palette.shadowAlpha})`;
     ctx.beginPath();
     ctx.ellipse(0, player.h + 3, 18, 4, 0, 0, Math.PI * 2);
     ctx.fill();
-    roundedRect(-11, 25, 22, 25, 5, "#bd7548", "#e0aa68");
-    ctx.fillStyle = "#364440";
+    roundedRect(-11, 25, 22, 25, 5, palette.suit, palette.suitStroke);
+    ctx.fillStyle = palette.belt;
     ctx.fillRect(-10, 30, 20, 5);
-    ctx.fillStyle = "#e7c780";
+    ctx.fillStyle = palette.pockets;
     ctx.fillRect(-9, 37, 4, 7);
     ctx.fillRect(5, 37, 4, 7);
-    ctx.fillStyle = "#8b6044";
+    ctx.fillStyle = palette.arms;
     ctx.fillRect(-15, 29 + (airborne ? -3 : armSwing), 5, 18);
     ctx.fillRect(10, 29 - (airborne ? 5 : armSwing), 5, 18);
-    ctx.fillStyle = "#a77a57";
+    ctx.fillStyle = palette.head;
     ctx.beginPath();
     ctx.arc(0, 17, 9, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#d2a35c";
+    ctx.fillStyle = palette.hat;
     ctx.beginPath();
     ctx.arc(0, 15, 10, Math.PI, Math.PI * 2);
     ctx.lineTo(10, 17);
     ctx.lineTo(-10, 17);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = "#efc47b";
+    ctx.fillStyle = palette.brim;
     ctx.fillRect(-12, 16, 24, 3);
-    ctx.fillStyle = "#1b2b2d";
+    ctx.fillStyle = palette.eye;
     ctx.fillRect(3, 18, 2, 2);
-    ctx.fillStyle = "#34403b";
+    ctx.fillStyle = palette.legs;
     ctx.fillRect(-8, 49 + (airborne ? 1 : 0), 7, 9 + stride);
     ctx.fillRect(2, 49 + (airborne ? 3 : 0), 7, 9 - stride);
-    ctx.fillStyle = "#d1b77f";
+    ctx.fillStyle = palette.boots;
     ctx.fillRect(-10, 56 + stride + (airborne ? 1 : 0), 11, 4);
     ctx.fillRect(1, 56 - stride + (airborne ? 3 : 0), 11, 4);
     ctx.restore();
+  }
+
+  function drawPlayer() {
+    drawWorkerSilhouette(player.x, player.y, player.vx, player.grounded, player.facing, PLAYER_PALETTE);
+  }
+
+  function drawShadow() {
+    const config = LEVEL_CONFIGS[level];
+    if (!shadow.active) {
+      // Show subtle coalescing ring at spawn during the 3-second delay warmup
+      if (gameState === "playing") {
+        const progress = Math.min(1, shadow.timer / SHADOW_DELAY);
+        const cx = config.playerStart.x + player.w / 2;
+        const cy = config.playerStart.y + player.h / 2;
+        ctx.save();
+        ctx.strokeStyle = `rgba(224, 109, 83, ${0.28 + progress * 0.45})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 24 - progress * 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+        ctx.stroke();
+        ctx.restore();
+      }
+      return;
+    }
+
+    const shadowPalette = {
+      shadowAlpha: 0.44,
+      suit: "#141d26",
+      suitStroke: shadow.armed ? "#e06d53" : "#d9b66c",
+      belt: "#23323e",
+      pockets: shadow.armed ? "#c95b48" : "#b89658",
+      arms: "#1a2530",
+      head: "#141e27",
+      hat: "#1f2b36",
+      brim: shadow.armed ? "#e06d53" : "#d9b66c",
+      eye: "#ff7b5a",
+      legs: "#111921",
+      boots: "#8e4a41"
+    };
+
+    // Draw trailing afterimages
+    shadowTrail.forEach((ghost) => {
+      const alpha = Math.max(0, 1 - ghost.age / 0.36) * 0.28;
+      if (alpha <= 0.01) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      drawWorkerSilhouette(ghost.x, ghost.y, ghost.vx, ghost.grounded, ghost.facing, shadowPalette);
+      ctx.restore();
+    });
+
+    // Draw incoming path ribbon ahead of shadow (next ~0.45s of delayed playback)
+    const targetTime = shadow.timer - SHADOW_DELAY;
+    const futureSamples = playerHistory.filter((s) => s.time >= targetTime && s.time <= targetTime + 0.45);
+    if (futureSamples.length > 1) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(shadow.x + shadow.w / 2, shadow.y + shadow.h / 2);
+      futureSamples.forEach((s) => ctx.lineTo(s.x + player.w / 2, s.y + player.h / 2));
+      ctx.strokeStyle = "rgba(224, 109, 83, 0.32)";
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Pulsing spectral aura
+    const cx = shadow.x + shadow.w / 2;
+    const cy = shadow.y + shadow.h / 2;
+    const aura = ctx.createRadialGradient(cx, cy, 4, cx, cy, 34);
+    aura.addColorStop(0, shadow.armed ? "rgba(224, 109, 83, 0.28)" : "rgba(217, 182, 108, 0.22)");
+    aura.addColorStop(1, "rgba(224, 109, 83, 0)");
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.globalAlpha = shadow.armed ? 0.92 : 0.65;
+    drawWorkerSilhouette(shadow.x, shadow.y, shadow.vx, shadow.grounded, shadow.facing, shadowPalette);
+    ctx.restore();
+
+    // Floating world-space hazard indicator above shadow when close to player
+    const dist = getShadowDistance();
+    if (dist <= 190 && gameState === "playing") {
+      const bob = Math.sin(elapsed * 9) * 2.5;
+      const wx = cx;
+      const wy = shadow.y - 16 + bob;
+      ctx.save();
+      roundedRect(wx - 28, wy - 10, 56, 15, 3, "rgba(28, 13, 14, 0.92)", "#e06d53");
+      ctx.fillStyle = "#ff8f73";
+      ctx.font = "700 8px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("⚠ HAZARD", wx, wy + 0.5);
+      ctx.restore();
+    }
   }
 
   function getLevelSelectorRects() {
@@ -1281,6 +1437,7 @@
       drawChamberMapHud();
       drawObjectiveSummaryHud();
     }
+    drawShadowHazardHud();
     if (nearby) {
       const prompt = nearby.active ? `E  STOP ${nearby.name}` : `E  START ${nearby.name}`;
       ctx.font = "700 11px Segoe UI, sans-serif";
@@ -1293,7 +1450,9 @@
       ctx.fillText(prompt, promptX + width / 2, promptY + 16);
       ctx.textAlign = "left";
     }
-    if (gameState === "generatorStarting" || gameState === "victory") drawCompletionOverlay();
+    if (gameState === "shadowHit" || gameState === "generatorStarting" || gameState === "victory") {
+      drawCompletionOverlay();
+    }
   }
 
   function getGroupMetrics(group) {
@@ -1530,6 +1689,22 @@
   }
 
   function drawCompletionOverlay() {
+    if (gameState === "shadowHit") {
+      roundedRect(408, 286, 464, 132, 10, "rgba(24, 13, 15, 0.95)", "#e06d53");
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ff8f73";
+      ctx.font = "700 11px Segoe UI, sans-serif";
+      ctx.fillText("⚠  SHADOW HAZARD CONTACT", WIDTH / 2, 324);
+      ctx.fillStyle = "#f2d68d";
+      ctx.font = "700 24px Segoe UI, sans-serif";
+      ctx.fillText("ECHO INTERCEPTED", WIDTH / 2, 360);
+      ctx.fillStyle = "#d9c2bc";
+      ctx.font = "11px Segoe UI, sans-serif";
+      ctx.fillText("Returning worker to chamber entry · Station settings preserved", WIDTH / 2, 390);
+      ctx.textAlign = "left";
+      return;
+    }
+
     if (gameState === "generatorStarting") {
       const progress = Math.min(1, generatorActivationTime / generatorActivationDuration);
       roundedRect(398, 260, 484, 200, 10, "rgba(12, 21, 24, 0.96)", "#d2ae6c");
@@ -1703,6 +1878,26 @@
     return { x: player.x, y: player.y, w: player.w, h: player.h };
   }
 
+  function getShadowBounds() {
+    return { x: shadow.x, y: shadow.y, w: shadow.w, h: shadow.h };
+  }
+
+  function getShadowDistance() {
+    return Math.hypot(
+      player.x + player.w / 2 - (shadow.x + shadow.w / 2),
+      player.y + player.h / 2 - (shadow.y + shadow.h / 2)
+    );
+  }
+
+  function shrinkRect(rect, inset) {
+    return {
+      x: rect.x + inset,
+      y: rect.y + inset,
+      w: Math.max(2, rect.w - inset * 2),
+      h: Math.max(2, rect.h - inset * 2)
+    };
+  }
+
   function expandRect(rect, padding) {
     return {
       x: rect.x - padding,
@@ -1727,6 +1922,7 @@
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
     drawBackground();
     drawPlatforms();
+    drawShadow();
     drawPlayer();
     drawHud();
   }
@@ -1935,6 +2131,80 @@
     ctx.beginPath();
     ctx.arc(playerMx, playerMy, 2.2, 0, Math.PI * 2);
     ctx.fill();
+
+    // Live shadow indicator on Chamber Map
+    if (shadow.active) {
+      const shadowMx = toMapX(shadow.x + shadow.w / 2);
+      const shadowMy = toMapY(shadow.y + shadow.h / 2);
+      ctx.fillStyle = "#e06d53";
+      ctx.beginPath();
+      ctx.arc(shadowMx, shadowMy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawShadowHazardHud() {
+    if (gameState !== "playing" && gameState !== "shadowHit") return;
+    const x = 465;
+    const y = 620;
+    const w = 350;
+    const h = 46;
+
+    if (!shadow.active) {
+      const remaining = Math.max(0, SHADOW_DELAY - shadow.timer);
+      const progress = Math.min(1, shadow.timer / SHADOW_DELAY);
+      roundedRect(x, y, w, h, 6, "rgba(14, 23, 27, 0.9)", "rgba(217, 182, 108, 0.5)");
+      ctx.fillStyle = "#d9b66c";
+      ctx.fillRect(x, y, 4, h);
+      ctx.font = "700 9px Segoe UI, sans-serif";
+      ctx.fillText("SHADOW ECHO WARMING UP", x + 14, y + 17);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#f0d48a";
+      ctx.fillText(`MANIFEST IN ${remaining.toFixed(1)}s`, x + w - 14, y + 17);
+      ctx.textAlign = "left";
+      roundedRect(x + 14, y + 27, w - 28, 7, 3.5, "#253332");
+      roundedRect(x + 14, y + 27, (w - 28) * progress, 7, 3.5, "#d9b66c");
+      return;
+    }
+
+    const dist = Math.round(getShadowDistance());
+    const threatRatio = Math.max(0, Math.min(1, 1 - (dist - 40) / 220));
+    const isCritical = dist <= 95;
+    const isWarning = dist <= 185;
+    const pulse = 0.55 + Math.sin(elapsed * (isCritical ? 14 : 7)) * 0.45;
+    const accent = isCritical ? "#ff6b57" : (isWarning ? "#e08758" : "#8fa396");
+    const border = isCritical
+      ? `rgba(255, 107, 87, ${0.55 + pulse * 0.4})`
+      : (isWarning ? "rgba(224, 135, 88, 0.72)" : "rgba(164, 177, 151, 0.38)");
+
+    // Screen-edge proximity hazard glow when shadow gets dangerously close
+    if (dist <= 145 && gameState === "playing") {
+      const edgeAlpha = (1 - dist / 145) * 0.24 * (0.65 + pulse * 0.35);
+      ctx.save();
+      ctx.strokeStyle = `rgba(224, 92, 70, ${edgeAlpha})`;
+      ctx.lineWidth = 14;
+      ctx.strokeRect(7, 7, WIDTH - 14, HEIGHT - 14);
+      ctx.restore();
+    }
+
+    roundedRect(x, y, w, h, 6, isCritical ? "rgba(28, 15, 16, 0.94)" : "rgba(14, 23, 27, 0.9)", border);
+    ctx.fillStyle = accent;
+    ctx.fillRect(x, y, 4, h);
+
+    ctx.fillStyle = accent;
+    ctx.font = "700 9px Segoe UI, sans-serif";
+    const statusLabel = gameState === "shadowHit"
+      ? "⚠  SHADOW CONTACT DETECTED"
+      : (isCritical ? "⚠  CRITICAL PROXIMITY HAZARD" : (isWarning ? "⚠  SHADOW APPROACHING" : "SHADOW ECHO ACTIVE (-3.0s)"));
+    ctx.fillText(statusLabel, x + 14, y + 17);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = isWarning ? "#ffd1c4" : "#b8c7b8";
+    ctx.fillText(`DIST ${dist}px`, x + w - 14, y + 17);
+    ctx.textAlign = "left";
+
+    roundedRect(x + 14, y + 27, w - 28, 7, 3.5, "#253332");
+    roundedRect(x + 14, y + 27, Math.max(10, (w - 28) * threatRatio), 7, 3.5, accent);
   }
 
   function drawObjectiveSummaryHud() {
@@ -2064,6 +2334,79 @@
     }
   }
 
+  function updateShadow(delta) {
+    shadow.timer += delta;
+    playerHistory.push({
+      time: shadow.timer,
+      x: player.x,
+      y: player.y,
+      vx: player.vx,
+      vy: player.vy,
+      facing: player.facing,
+      grounded: player.grounded
+    });
+
+    const targetTime = shadow.timer - SHADOW_DELAY;
+    // Prune history older than 1.2s before targetTime while retaining bracketing sample
+    while (playerHistory.length > 2 && playerHistory[1].time < targetTime - 1.2) {
+      playerHistory.shift();
+    }
+
+    if (targetTime < 0) {
+      shadow.active = false;
+      return;
+    }
+
+    shadow.active = true;
+    let prev = playerHistory[0];
+    let next = playerHistory[playerHistory.length - 1];
+    for (let i = 0; i < playerHistory.length - 1; i += 1) {
+      if (playerHistory[i].time <= targetTime && playerHistory[i + 1].time >= targetTime) {
+        prev = playerHistory[i];
+        next = playerHistory[i + 1];
+        break;
+      }
+    }
+
+    const span = Math.max(0.0001, next.time - prev.time);
+    const t = Math.max(0, Math.min(1, (targetTime - prev.time) / span));
+    shadow.x = prev.x + (next.x - prev.x) * t;
+    shadow.y = prev.y + (next.y - prev.y) * t;
+    shadow.vx = prev.vx + (next.vx - prev.vx) * t;
+    shadow.vy = prev.vy + (next.vy - prev.vy) * t;
+    shadow.facing = t < 0.5 ? prev.facing : next.facing;
+    shadow.grounded = t < 0.5 ? prev.grounded : next.grounded;
+
+    // Update fading afterimage trail
+    shadowTrail.forEach((ghost) => { ghost.age += delta; });
+    shadowTrail = shadowTrail.filter((ghost) => ghost.age < 0.36);
+    shadow.trailClock += delta;
+    if (shadow.trailClock >= 0.06) {
+      shadow.trailClock = 0;
+      shadowTrail.push({
+        x: shadow.x,
+        y: shadow.y,
+        vx: shadow.vx,
+        facing: shadow.facing,
+        grounded: shadow.grounded,
+        age: 0
+      });
+    }
+
+    if (!shadow.armed) {
+      shadow.armTimer += delta;
+      if (shadow.armTimer >= SHADOW_ARM_GRACE || getShadowDistance() > 28) {
+        shadow.armed = true;
+      }
+    }
+
+    if (shadow.armed && rectanglesOverlap(shrinkRect(getPlayerBounds(), 4), shrinkRect(getShadowBounds(), 4))) {
+      gameState = "shadowHit";
+      shadow.hitTimer = 0;
+      keys.clear();
+    }
+  }
+
   function frame(timestamp) {
     const delta = lastTime ? Math.min((timestamp - lastTime) / 1000, 0.033) : 0;
     lastTime = timestamp;
@@ -2076,7 +2419,24 @@
         station.rotation += station.windSpeed * delta * 0.22;
       });
       movePlayer(delta);
-      updateCalibration(delta);
+      updateShadow(delta);
+      if (gameState === "playing") updateCalibration(delta);
+    } else if (gameState === "shadowHit") {
+      shadow.hitTimer += delta;
+      if (shadow.hitTimer >= SHADOW_HIT_DURATION) {
+        const config = LEVEL_CONFIGS[level];
+        player.x = config.playerStart.x;
+        player.y = config.playerStart.y;
+        player.vx = 0;
+        player.vy = 0;
+        player.grounded = false;
+        player.facing = 1;
+        calibrationProgress = 0;
+        lastCalibrationReady = false;
+        calibrationGroups.forEach((group) => { group.progress = 0; });
+        resetShadow(config);
+        gameState = "playing";
+      }
     } else if (gameState === "generatorStarting") {
       generatorActivationTime = Math.min(generatorActivationDuration, generatorActivationTime + delta);
       equipment.forEach((station) => {
