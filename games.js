@@ -1,0 +1,541 @@
+(() => {
+  "use strict";
+
+  const WIDTH = 1280;
+  const HEIGHT = 720;
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const keys = new Set();
+  const platforms = [
+    { x: 0, y: 608, w: 1280, h: 112, kind: "floor" },
+    { x: 62, y: 552, w: 307, h: 24 },
+    { x: 414, y: 497, w: 206, h: 22 },
+    { x: 681, y: 548, w: 234, h: 24 },
+    { x: 963, y: 476, w: 250, h: 22 },
+    { x: 1002, y: 357, w: 147, h: 20 }
+  ];
+  const player = {
+    x: 111,
+    y: 488,
+    w: 28,
+    h: 60,
+    vx: 0,
+    vy: 0,
+    speed: 245,
+    jump: 570,
+    grounded: false,
+    facing: 1
+  };
+  let lastTime = 0;
+  let elapsed = 0;
+
+  function resizeCanvas() {
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = WIDTH * ratio;
+    canvas.height = HEIGHT * ratio;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+  }
+
+  function roundedRect(x, y, w, h, r, fill, stroke) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.stroke();
+    }
+  }
+
+  function line(x1, y1, x2, y2, color, width) {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+
+  function drawBackground() {
+    const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+    sky.addColorStop(0, "#15232c");
+    sky.addColorStop(0.52, "#26363a");
+    sky.addColorStop(1, "#17292d");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    const haze = ctx.createRadialGradient(660, 315, 20, 660, 315, 560);
+    haze.addColorStop(0, "rgba(120, 157, 145, 0.17)");
+    haze.addColorStop(1, "rgba(120, 157, 145, 0)");
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    // Distant powerhouse walls and repeating steel ribs.
+    ctx.fillStyle = "#202d30";
+    ctx.fillRect(0, 108, WIDTH, 441);
+    ctx.fillStyle = "#293638";
+    ctx.fillRect(0, 108, WIDTH, 12);
+    for (let x = 20; x < WIDTH; x += 94) {
+      ctx.fillStyle = x % 188 === 20 ? "#293738" : "#253234";
+      ctx.fillRect(x, 120, 9, 424);
+      line(x + 4, 121, x + 89, 205, "rgba(121, 145, 134, 0.12)", 2);
+      line(x + 89, 205, x + 4, 289, "rgba(121, 145, 134, 0.09)", 2);
+    }
+    line(0, 190, WIDTH, 190, "rgba(150, 170, 156, 0.14)", 3);
+    line(0, 325, WIDTH, 325, "rgba(150, 170, 156, 0.11)", 3);
+    line(0, 445, WIDTH, 445, "rgba(150, 170, 156, 0.13)", 4);
+
+    drawWindows();
+    drawTurbineTowers();
+    drawOverheadPipes();
+    drawCoilAssembly(279, 393, 0.94);
+    drawCoilAssembly(770, 399, 0.75);
+    drawCoilAssembly(1115, 304, 0.58);
+    drawGauges();
+    drawWaterPit();
+    drawForegroundStructure();
+  }
+
+  function drawWindows() {
+    const windows = [
+      [67, 147, 104, 150], [523, 147, 105, 150], [922, 147, 118, 150]
+    ];
+    windows.forEach(([x, y, w, h]) => {
+      roundedRect(x, y, w, h, 3, "#142328", "#59655d");
+      const glass = ctx.createLinearGradient(x, y, x + w, y + h);
+      glass.addColorStop(0, "rgba(111, 157, 147, 0.16)");
+      glass.addColorStop(1, "rgba(69, 107, 102, 0.03)");
+      ctx.fillStyle = glass;
+      ctx.fillRect(x + 7, y + 7, w - 14, h - 14);
+      line(x + w / 2, y + 5, x + w / 2, y + h - 5, "#4a5753", 3);
+      line(x + 5, y + h / 2, x + w - 5, y + h / 2, "#4a5753", 3);
+      line(x + 13, y + h - 18, x + w - 15, y + 16, "rgba(173, 194, 170, 0.16)", 2);
+    });
+  }
+
+  function drawTurbineTowers() {
+    const towers = [
+      { x: 185, y: 282, w: 131, h: 267 },
+      { x: 620, y: 265, w: 137, h: 284 },
+      { x: 1031, y: 235, w: 142, h: 314 }
+    ];
+    towers.forEach((tower, index) => {
+      const { x, y, w, h } = tower;
+      const metal = ctx.createLinearGradient(x, y, x + w, y);
+      metal.addColorStop(0, "#303d3b");
+      metal.addColorStop(0.22, "#657064");
+      metal.addColorStop(0.5, "#313e3d");
+      metal.addColorStop(0.82, "#59645a");
+      metal.addColorStop(1, "#293738");
+      roundedRect(x, y, w, h, 8, metal, "#859081");
+
+      ctx.fillStyle = "rgba(14, 24, 27, 0.62)";
+      ctx.fillRect(x + 13, y + 29, w - 26, h - 43);
+      ctx.fillStyle = index === 1 ? "#ae7545" : "#77836f";
+      ctx.fillRect(x + 11, y + 15, w - 22, 7);
+      ctx.fillStyle = "#263332";
+      ctx.fillRect(x + 20, y + 42, w - 40, h - 70);
+      ctx.strokeStyle = "rgba(180, 193, 165, 0.28)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 25, y + 47, w - 50, h - 80);
+
+      const wheelY = y + h - 75;
+      drawFlywheel(x + w / 2, wheelY, Math.min(w * 0.34, 43), elapsed * (index % 2 ? -0.2 : 0.2));
+      ctx.fillStyle = "#1a292b";
+      ctx.fillRect(x + 32, y + h - 23, w - 64, 15);
+      for (let bolt = 0; bolt < 4; bolt += 1) {
+        drawBolt(x + 13 + bolt * (w - 26) / 3, y + 12);
+        drawBolt(x + 13 + bolt * (w - 26) / 3, y + h - 12);
+      }
+
+      // Service pipes running down each turbine casing.
+      ctx.strokeStyle = "#9c865f";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(x + 9, y + 75);
+      ctx.lineTo(x - 9, y + 75);
+      ctx.lineTo(x - 9, y + h - 16);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(225, 195, 126, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 10, y + 78);
+      ctx.lineTo(x - 6, y + 78);
+      ctx.lineTo(x - 6, y + h - 16);
+      ctx.stroke();
+    });
+  }
+
+  function drawFlywheel(x, y, radius, rotation) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rotation);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#253333";
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "#a08c62";
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.72, 0, Math.PI * 2);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#6b7868";
+    ctx.stroke();
+    for (let spoke = 0; spoke < 8; spoke += 1) {
+      const angle = spoke * Math.PI / 4;
+      line(Math.cos(angle) * radius * 0.2, Math.sin(angle) * radius * 0.2,
+        Math.cos(angle) * radius * 0.9, Math.sin(angle) * radius * 0.9, "#9a906b", 3);
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.2, 0, Math.PI * 2);
+    ctx.fillStyle = "#c29a5e";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCoilAssembly(x, y, scale) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    roundedRect(-74, -12, 148, 79, 6, "#263436", "#738071");
+    ctx.fillStyle = "#172629";
+    ctx.fillRect(-66, -4, 132, 60);
+    for (let i = 0; i < 7; i += 1) {
+      const coilX = -53 + i * 17;
+      ctx.beginPath();
+      ctx.ellipse(coilX, 26, 7, 28, 0, 0, Math.PI * 2);
+      ctx.fillStyle = i % 2 ? "#99744d" : "#b18a58";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#d1b27b";
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(coilX, 26, 3, 21, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(48, 42, 33, 0.75)";
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#657366";
+    ctx.fillRect(-80, -19, 160, 9);
+    ctx.fillRect(-80, 65, 160, 8);
+    drawBolt(-66, -8);
+    drawBolt(66, -8);
+    drawBolt(-66, 60);
+    drawBolt(66, 60);
+    ctx.restore();
+  }
+
+  function drawOverheadPipes() {
+    const pipes = [
+      { x: 0, y: 99, w: 1280, h: 17, color: "#56615a" },
+      { x: 329, y: 172, w: 690, h: 12, color: "#78806b" },
+      { x: 441, y: 180, w: 17, h: 154, color: "#687566" },
+      { x: 1007, y: 116, w: 17, h: 108, color: "#606f67" }
+    ];
+    pipes.forEach(({ x, y, w, h, color }) => {
+      roundedRect(x, y, w, h, h / 2, color, "#a09b79");
+      line(x + 5, y + 4, x + w - 5, y + 4, "rgba(230, 215, 164, 0.34)", 2);
+      if (w > h) {
+        for (let clampX = x + 47; clampX < x + w; clampX += 145) {
+          ctx.fillStyle = "#303d3c";
+          ctx.fillRect(clampX, y - 5, 5, h + 10);
+        }
+      }
+    });
+    for (let x = 88; x < WIDTH; x += 256) {
+      line(x, 116, x, 146, "#56635c", 6);
+      roundedRect(x - 11, 140, 22, 10, 3, "#81816a", "#b0a078");
+    }
+  }
+
+  function drawGauges() {
+    drawGauge(78, 365, 35, 14 + Math.sin(elapsed * 0.7) * 2, "WIND", "m/s");
+    drawGauge(501, 263, 29, 9 + Math.cos(elapsed * 0.5) * 1.5, "FLOW", "m³/s");
+    drawGauge(869, 323, 31, 18 + Math.sin(elapsed * 0.42) * 2, "WIND", "m/s");
+    drawGauge(1196, 398, 26, 12 + Math.cos(elapsed * 0.65) * 1.4, "RPM", "x100");
+  }
+
+  function drawGauge(x, y, r, value, label, unit) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
+    ctx.fillStyle = "#222e2e";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#87907a";
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, r, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = "#53645b";
+    ctx.stroke();
+    for (let i = 0; i <= 8; i += 1) {
+      const angle = Math.PI * 1.05 + (Math.PI * 0.9 * i / 8);
+      line(Math.cos(angle) * (r - 7), Math.sin(angle) * (r - 7),
+        Math.cos(angle) * (r - 2), Math.sin(angle) * (r - 2), "#b0ad88", 1.5);
+    }
+    const needleAngle = Math.PI * 1.05 + (Math.PI * 0.9 * value / 30);
+    line(0, 0, Math.cos(needleAngle) * (r - 8), Math.sin(needleAngle) * (r - 8), "#d18c56", 2);
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fillStyle = "#d8bc82";
+    ctx.fill();
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#b8c2ac";
+    ctx.font = "700 7px Segoe UI, sans-serif";
+    ctx.fillText(label, 0, r + 14);
+    ctx.fillStyle = "#d4bd86";
+    ctx.font = "8px Segoe UI, sans-serif";
+    ctx.fillText(unit, 0, 6);
+    ctx.restore();
+  }
+
+  function drawWaterPit() {
+    const waterY = 583;
+    const water = ctx.createLinearGradient(0, waterY, 0, HEIGHT);
+    water.addColorStop(0, "#274b4b");
+    water.addColorStop(0.22, "#1c393d");
+    water.addColorStop(1, "#12262e");
+    ctx.fillStyle = water;
+    ctx.fillRect(0, waterY, WIDTH, HEIGHT - waterY);
+    for (let i = 0; i < 22; i += 1) {
+      const x = (i * 79 + elapsed * (18 + i % 5 * 6)) % (WIDTH + 120) - 60;
+      const y = waterY + 13 + (i * 29) % 105;
+      const length = 18 + (i * 17) % 55;
+      line(x, y, x + length, y, "rgba(119, 168, 151, 0.2)", i % 4 === 0 ? 2 : 1);
+    }
+    line(0, waterY, WIDTH, waterY, "#6d8d79", 4);
+    line(0, waterY + 5, WIDTH, waterY + 5, "rgba(195, 183, 132, 0.42)", 1);
+  }
+
+  function drawForegroundStructure() {
+    // Heavy gantry frame, suspended hooks, and safety lamps.
+    ctx.fillStyle = "#1c2829";
+    ctx.fillRect(0, 0, 1280, 30);
+    ctx.fillStyle = "#637063";
+    ctx.fillRect(0, 26, 1280, 8);
+    for (let x = 44; x < WIDTH; x += 190) {
+      ctx.fillStyle = "#334141";
+      ctx.fillRect(x, 0, 10, 110);
+      ctx.fillStyle = x % 3 ? "#d19a58" : "#a8ad7b";
+      ctx.beginPath();
+      ctx.arc(x + 5, 48, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let x = 48; x < WIDTH; x += 210) {
+      ctx.fillStyle = "#111a1d";
+      ctx.fillRect(x, 31, 18, 5);
+      ctx.fillStyle = "#c67d44";
+      ctx.fillRect(x + 2, 32, 4, 3);
+      ctx.fillRect(x + 10, 32, 4, 3);
+    }
+    // Lower service ledges and striped hazard fascia.
+    ctx.fillStyle = "#303c39";
+    ctx.fillRect(0, 538, WIDTH, 10);
+    ctx.fillStyle = "#a67a48";
+    for (let x = -22; x < WIDTH; x += 46) {
+      ctx.beginPath();
+      ctx.moveTo(x, 548);
+      ctx.lineTo(x + 18, 548);
+      ctx.lineTo(x + 8, 558);
+      ctx.lineTo(x - 10, 558);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = "#242f30";
+    ctx.fillRect(0, 558, WIDTH, 10);
+    for (let x = 0; x < WIDTH; x += 110) {
+      ctx.fillStyle = "#354241";
+      ctx.fillRect(x, 568, 4, 40);
+    }
+  }
+
+  function drawBolt(x, y) {
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = "#c3ae7c";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, 1, 0, Math.PI * 2);
+    ctx.fillStyle = "#545b4e";
+    ctx.fill();
+  }
+
+  function drawPlatforms() {
+    platforms.forEach((platform) => {
+      if (platform.kind === "floor") return;
+      ctx.fillStyle = "#263332";
+      ctx.fillRect(platform.x, platform.y, platform.w, platform.h);
+      ctx.fillStyle = "#9a8056";
+      ctx.fillRect(platform.x, platform.y, platform.w, 5);
+      ctx.fillStyle = "#687368";
+      ctx.fillRect(platform.x + 7, platform.y + 7, platform.w - 14, 3);
+      for (let x = platform.x + 12; x < platform.x + platform.w - 5; x += 31) {
+        drawBolt(x, platform.y + 3);
+      }
+      for (let x = platform.x + 18; x < platform.x + platform.w; x += 78) {
+        ctx.fillStyle = "#374443";
+        ctx.fillRect(x, platform.y + platform.h, 5, 19);
+      }
+    });
+    const floor = platforms[0];
+    ctx.fillStyle = "#273331";
+    ctx.fillRect(floor.x, floor.y, floor.w, floor.h);
+    ctx.fillStyle = "#899078";
+    ctx.fillRect(0, floor.y, WIDTH, 6);
+    ctx.fillStyle = "#a57b49";
+    ctx.fillRect(0, floor.y + 6, WIDTH, 5);
+    for (let x = 30; x < WIDTH; x += 66) {
+      ctx.fillStyle = "#394644";
+      ctx.fillRect(x, floor.y + 23, 3, 88);
+      drawBolt(x + 1, floor.y + 18);
+    }
+  }
+
+  function drawPlayer() {
+    const x = Math.round(player.x);
+    const y = Math.round(player.y);
+    ctx.save();
+    ctx.translate(x + player.w / 2, y);
+    ctx.scale(player.facing, 1);
+    const moving = Math.abs(player.vx) > 5 && player.grounded;
+    const stride = moving ? Math.sin(elapsed * 15) * 4 : 0;
+
+    // Small maintenance worker silhouette with hard hat and utility suit.
+    ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+    ctx.beginPath();
+    ctx.ellipse(0, player.h + 3, 18, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    roundedRect(-11, 25, 22, 25, 5, "#bd7548", "#e0aa68");
+    ctx.fillStyle = "#364440";
+    ctx.fillRect(-10, 30, 20, 5);
+    ctx.fillStyle = "#e7c780";
+    ctx.fillRect(-9, 37, 4, 7);
+    ctx.fillRect(5, 37, 4, 7);
+    ctx.fillStyle = "#8b6044";
+    ctx.fillRect(-15, 29, 5, 18);
+    ctx.fillRect(10, 29, 5, 18);
+    ctx.fillStyle = "#a77a57";
+    ctx.beginPath();
+    ctx.arc(0, 17, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#d2a35c";
+    ctx.beginPath();
+    ctx.arc(0, 15, 10, Math.PI, Math.PI * 2);
+    ctx.lineTo(10, 17);
+    ctx.lineTo(-10, 17);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#efc47b";
+    ctx.fillRect(-12, 16, 24, 3);
+    ctx.fillStyle = "#1b2b2d";
+    ctx.fillRect(3, 18, 2, 2);
+    ctx.fillStyle = "#34403b";
+    ctx.fillRect(-8, 49, 7, 9 + stride);
+    ctx.fillRect(2, 49, 7, 9 - stride);
+    ctx.fillStyle = "#d1b77f";
+    ctx.fillRect(-10, 56 + stride, 11, 4);
+    ctx.fillRect(1, 56 - stride, 11, 4);
+    ctx.restore();
+  }
+
+  function drawHud() {
+    roundedRect(28, 48, 214, 75, 7, "rgba(14, 23, 27, 0.82)", "rgba(164, 177, 151, 0.42)");
+    ctx.fillStyle = "#d3b77b";
+    ctx.fillRect(28, 48, 4, 75);
+    ctx.fillStyle = "#c5d0bf";
+    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("HYDRO STATION  /  SECTOR 04", 43, 69);
+    ctx.fillStyle = "#e1c487";
+    ctx.font = "700 21px Segoe UI, sans-serif";
+    ctx.fillText("LEVEL 01", 43, 99);
+    ctx.fillStyle = "#88988d";
+    ctx.font = "10px Segoe UI, sans-serif";
+    ctx.fillText("THE TURBINE PIT", 142, 98);
+
+    roundedRect(1052, 48, 199, 48, 7, "rgba(14, 23, 27, 0.82)", "rgba(164, 177, 151, 0.35)");
+    ctx.fillStyle = "#86978c";
+    ctx.font = "700 9px Segoe UI, sans-serif";
+    ctx.fillText("GENERATOR OUTPUT", 1066, 66);
+    ctx.fillStyle = "#dbbd79";
+    ctx.font = "700 15px Segoe UI, sans-serif";
+    ctx.fillText("63%", 1066, 86);
+    ctx.fillStyle = "#2c3b39";
+    roundedRect(1104, 76, 130, 8, 4, "#2c3b39");
+    roundedRect(1104, 76, 82 + Math.sin(elapsed * 0.6) * 4, 8, 4, "#b28c58");
+
+    ctx.fillStyle = "rgba(206, 220, 206, 0.45)";
+    ctx.font = "10px Segoe UI, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText("WATER INTAKE // PRESSURE NOMINAL", 1247, 116);
+    ctx.textAlign = "left";
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, WIDTH, HEIGHT);
+    drawBackground();
+    drawPlatforms();
+    drawPlayer();
+    drawHud();
+  }
+
+  function movePlayer(delta) {
+    const left = keys.has("ArrowLeft") || keys.has("KeyA");
+    const right = keys.has("ArrowRight") || keys.has("KeyD");
+    player.vx = (right ? 1 : 0) - (left ? 1 : 0);
+    player.vx *= player.speed;
+    if (player.vx !== 0) player.facing = Math.sign(player.vx);
+
+    player.x += player.vx * delta;
+    player.x = Math.max(12, Math.min(WIDTH - player.w - 12, player.x));
+    const previousBottom = player.y + player.h;
+    player.vy = Math.min(player.vy + 1450 * delta, 900);
+    player.y += player.vy * delta;
+    player.grounded = false;
+
+    if (player.vy >= 0) {
+      for (const platform of platforms) {
+        const horizontalOverlap = player.x + player.w > platform.x && player.x < platform.x + platform.w;
+        const crossedTop = previousBottom <= platform.y && player.y + player.h >= platform.y;
+        if (horizontalOverlap && crossedTop) {
+          player.y = platform.y - player.h;
+          player.vy = 0;
+          player.grounded = true;
+          break;
+        }
+      }
+    }
+  }
+
+  function frame(timestamp) {
+    const delta = lastTime ? Math.min((timestamp - lastTime) / 1000, 0.033) : 0;
+    lastTime = timestamp;
+    elapsed += delta;
+    movePlayer(delta);
+    draw();
+    window.requestAnimationFrame(frame);
+  }
+
+  function onKeyDown(event) {
+    const controlled = ["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "KeyA", "KeyD", "KeyW"];
+    if (controlled.includes(event.code)) event.preventDefault();
+    keys.add(event.code);
+    if ((event.code === "ArrowUp" || event.code === "KeyW" || event.code === "Space") &&
+        !event.repeat && player.grounded) {
+      player.vy = -player.jump;
+      player.grounded = false;
+    }
+  }
+
+  window.addEventListener("resize", resizeCanvas);
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("keyup", (event) => keys.delete(event.code));
+  window.addEventListener("blur", () => keys.clear());
+  resizeCanvas();
+  window.requestAnimationFrame(frame);
+})();
