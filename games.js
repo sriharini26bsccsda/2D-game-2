@@ -33,6 +33,11 @@
   ];
   let lastTime = 0;
   let elapsed = 0;
+  let calibrationProgress = 0;
+  let calibrationComplete = false;
+  let lastCalibrationReady = false;
+  const calibrationDuration = 3;
+  const windTolerance = 0.5;
 
   function resizeCanvas() {
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -382,7 +387,7 @@
     ctx.fillText(value.toFixed(0), 0, 5);
     ctx.fillStyle = "#b8c2ac";
     ctx.font = "7px Segoe UI, sans-serif";
-    ctx.fillText(unit, 0, r + 14);
+    ctx.fillText(unit, 0, r + 22);
     ctx.restore();
   }
 
@@ -575,6 +580,7 @@
 
     const nearby = getNearbyEquipment();
     drawAirflowPanel(nearby);
+    drawCalibrationHud();
     if (nearby) {
       const prompt = nearby.active ? `E  STOP ${nearby.name}` : `E  START ${nearby.name}`;
       ctx.font = "700 11px Segoe UI, sans-serif";
@@ -587,6 +593,110 @@
       ctx.fillText(prompt, promptX + width / 2, promptY + 16);
       ctx.textAlign = "left";
     }
+    if (calibrationComplete) drawCompletionOverlay();
+  }
+
+  function getWindSpread() {
+    const readings = equipment.map((station) => station.windSpeed);
+    return Math.max(...readings) - Math.min(...readings);
+  }
+
+  function isCalibrationReady() {
+    return equipment.every((station) => station.active && isAligned(station)) &&
+      getWindSpread() <= windTolerance;
+  }
+
+  function updateCalibration(delta) {
+    if (calibrationComplete) return;
+    lastCalibrationReady = isCalibrationReady();
+    if (lastCalibrationReady) {
+      calibrationProgress = Math.min(1, calibrationProgress + delta / calibrationDuration);
+      if (calibrationProgress >= 1) calibrationComplete = true;
+    } else {
+      calibrationProgress = Math.max(0, calibrationProgress - delta * 0.55);
+    }
+  }
+
+  function drawCalibrationHud() {
+    const x = 28;
+    const y = 137;
+    const width = 270;
+    roundedRect(x, y, width, 134, 7, "rgba(14, 23, 27, 0.91)", "rgba(164, 177, 151, 0.46)");
+    ctx.fillStyle = "#d3b77b";
+    ctx.fillRect(x, y, 4, 134);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#c5d0bf";
+    ctx.font = "700 10px Segoe UI, sans-serif";
+    ctx.fillText("TOWER WIND CALIBRATION", x + 15, y + 18);
+
+    equipment.forEach((station, index) => {
+      const rowY = y + 39 + index * 19;
+      const aligned = isAligned(station);
+      ctx.fillStyle = aligned ? "#9dc98a" : "#c98768";
+      ctx.font = "700 9px Segoe UI, sans-serif";
+      ctx.fillText(`T${index + 1}`, x + 16, rowY);
+      ctx.fillStyle = "#dce3d6";
+      ctx.font = "10px Segoe UI, sans-serif";
+      ctx.fillText(`${station.windSpeed.toFixed(1)} m/s`, x + 46, rowY);
+
+      const barX = x + 112;
+      const barWidth = 94;
+      roundedRect(barX, rowY - 7, barWidth, 6, 3, "#273633");
+      roundedRect(barX, rowY - 7, station.windSpeed / 30 * barWidth, 6, 3,
+        aligned ? "#9dc98a" : "#c98768");
+      ctx.fillStyle = "#849187";
+      ctx.font = "8px Segoe UI, sans-serif";
+      ctx.fillText(`SET ${station.targetWindSpeed.toFixed(0)}`, x + 216, rowY);
+    });
+
+    const alignedCount = equipment.filter((station) => station.active && isAligned(station)).length;
+    const spread = getWindSpread();
+    let status;
+    let statusColor;
+    if (calibrationComplete) {
+      status = "CALIBRATION COMPLETE";
+      statusColor = "#9dc98a";
+    } else if (alignedCount < equipment.length) {
+      status = `ALIGN ROTORS  ${alignedCount}/3`;
+      statusColor = "#d28b68";
+    } else if (spread > windTolerance) {
+      status = `OUT OF BALANCE  Δ ${spread.toFixed(1)} m/s`;
+      statusColor = "#d28b68";
+    } else if (lastCalibrationReady) {
+      status = `HOLD STEADY  ${Math.round(calibrationProgress * 100)}%`;
+      statusColor = "#9dc98a";
+    } else if (calibrationProgress > 0) {
+      status = "BALANCE LOST  /  RESETTING";
+      statusColor = "#d28b68";
+    } else {
+      status = "READINGS WITHIN RANGE";
+      statusColor = "#c8aa70";
+    }
+    ctx.fillStyle = "#283633";
+    roundedRect(x + 15, y + 108, width - 30, 7, 4, "#283633");
+    roundedRect(x + 15, y + 108, (width - 30) * calibrationProgress, 7, 4, statusColor);
+    ctx.fillStyle = statusColor;
+    ctx.font = "700 8px Segoe UI, sans-serif";
+    ctx.fillText(status, x + 15, y + 128);
+    ctx.fillStyle = "#89968b";
+    ctx.textAlign = "right";
+    ctx.fillText(`SPREAD ${spread.toFixed(1)} / ${windTolerance.toFixed(1)} m/s`, x + width - 15, y + 128);
+    ctx.textAlign = "left";
+  }
+
+  function drawCompletionOverlay() {
+    roundedRect(398, 286, 484, 142, 10, "rgba(12, 21, 24, 0.95)", "#9dc98a");
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#9dc98a";
+    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.fillText("THREE TOWERS SYNCHRONIZED", WIDTH / 2, 323);
+    ctx.fillStyle = "#e3c782";
+    ctx.font = "700 30px Segoe UI, sans-serif";
+    ctx.fillText("LEVEL 01 CALIBRATED", WIDTH / 2, 365);
+    ctx.fillStyle = "#c5d0bf";
+    ctx.font = "12px Segoe UI, sans-serif";
+    ctx.fillText("Wind readings equalized  ·  Calibration locked", WIDTH / 2, 395);
+    ctx.textAlign = "left";
   }
 
   function drawAirflowPanel(nearby) {
@@ -725,13 +835,16 @@
     const delta = lastTime ? Math.min((timestamp - lastTime) / 1000, 0.033) : 0;
     lastTime = timestamp;
     elapsed += delta;
-    equipment.forEach((station) => {
-      const alignmentEfficiency = isAligned(station) ? 1 : 0.35;
-      const measuredWindSpeed = station.active ? station.targetWindSpeed * alignmentEfficiency : 0;
-      station.windSpeed += (measuredWindSpeed - station.windSpeed) * Math.min(1, delta * 3);
-      station.rotation += station.windSpeed * delta * 0.22;
-    });
-    movePlayer(delta);
+    if (!calibrationComplete) {
+      equipment.forEach((station) => {
+        const alignmentEfficiency = isAligned(station) ? 1 : 0.35;
+        const measuredWindSpeed = station.active ? station.targetWindSpeed * alignmentEfficiency : 0;
+        station.windSpeed += (measuredWindSpeed - station.windSpeed) * Math.min(1, delta * 3);
+        station.rotation += station.windSpeed * delta * 0.22;
+      });
+      movePlayer(delta);
+      updateCalibration(delta);
+    }
     draw();
     window.requestAnimationFrame(frame);
   }
