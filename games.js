@@ -16,6 +16,7 @@
   const HAZARD_RECOVERY_DURATION = 1.65;
 
   const LEVEL_CONFIGS = window.DYNAMO_LEVELS;
+  const particles = window.DynamoParticles;
 
   const player = {
     x: 111,
@@ -176,6 +177,7 @@
     player.coyoteTimer = 0;
     player.jumpBufferTimer = 0;
     resetShadow(config);
+    if (particles) particles.clear();
     keys.clear();
     document.title = config.pageTitle;
   }
@@ -2056,6 +2058,7 @@
     drawPlatforms();
     drawShadow();
     drawPlayer();
+    if (particles) particles.draw(ctx);
     drawHud();
   }
 
@@ -2646,12 +2649,25 @@
       updateShadow(delta);
       updateHazardState(delta);
       updateCalibration(delta);
+      if (particles) {
+        equipment.forEach((station) => {
+          if (station.active && station.windSpeed > 1 && Math.random() < delta * 6) {
+            const rotorY = station.kind === "tower" ? station.collisionBounds.y + 80 : station.y - 72;
+            const rotorX = station.kind === "tower" ? station.x : station.x + 8;
+            particles.emitWindStream(rotorX, rotorY, station.requiredAngle, Math.min(1, station.windSpeed / 22));
+          }
+        });
+        particles.update(delta);
+      }
     } else if (gameState === "generatorStarting") {
       generatorActivationTime = Math.min(generatorActivationDuration, generatorActivationTime + delta);
       equipment.forEach((station) => {
         station.rotation += station.windSpeed * delta * (0.22 + generatorActivationTime * 0.8);
       });
+      if (particles) particles.update(delta);
       if (generatorActivationTime >= generatorActivationDuration) gameState = "victory";
+    } else if (particles) {
+      particles.update(delta);
     }
     draw();
     window.requestAnimationFrame(frame);
