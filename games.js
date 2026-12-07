@@ -39,9 +39,12 @@
   let lastTime = 0;
   let elapsed = 0;
   let calibrationProgress = 0;
-  let calibrationComplete = false;
   let lastCalibrationReady = false;
+  let gameState = "playing";
+  let generatorActivationTime = 0;
+  let level = 1;
   const calibrationDuration = 3;
+  const generatorActivationDuration = 3;
   const windTolerance = 0.5;
 
   function resizeCanvas() {
@@ -569,10 +572,10 @@
     ctx.fillText("HYDRO STATION  /  SECTOR 04", 43, 69);
     ctx.fillStyle = "#e1c487";
     ctx.font = "700 21px Segoe UI, sans-serif";
-    ctx.fillText("LEVEL 01", 43, 99);
+    ctx.fillText(level === 1 ? "LEVEL 01" : "LEVEL 02", 43, 99);
     ctx.fillStyle = "#88988d";
     ctx.font = "10px Segoe UI, sans-serif";
-    ctx.fillText("THE TURBINE PIT", 142, 98);
+    ctx.fillText(level === 1 ? "THE TURBINE PIT" : "UPSTREAM GATE", 142, 98);
 
     roundedRect(1052, 48, 199, 48, 7, "rgba(14, 23, 27, 0.82)", "rgba(164, 177, 151, 0.35)");
     ctx.fillStyle = "#86978c";
@@ -581,7 +584,10 @@
     const alignedCount = equipment.filter((station) => station.active && isAligned(station)).length;
     const totalWind = equipment.reduce((sum, station) => sum + station.windSpeed, 0);
     const totalTargetWind = equipment.reduce((sum, station) => sum + station.targetWindSpeed, 0);
-    const output = Math.round(22 + totalWind / Math.max(totalTargetWind, 1) * 72);
+    const startupProgress = Math.min(1, generatorActivationTime / generatorActivationDuration);
+    let output = Math.round(22 + totalWind / Math.max(totalTargetWind, 1) * 72);
+    if (gameState === "generatorStarting") output = Math.round(94 + startupProgress * 6);
+    if (gameState === "victory") output = 100;
     ctx.fillStyle = "#dbbd79";
     ctx.font = "700 15px Segoe UI, sans-serif";
     ctx.fillText(`${output}%`, 1066, 86);
@@ -610,7 +616,7 @@
       ctx.fillText(prompt, promptX + width / 2, promptY + 16);
       ctx.textAlign = "left";
     }
-    if (calibrationComplete) drawCompletionOverlay();
+    if (gameState === "generatorStarting" || gameState === "victory") drawCompletionOverlay();
   }
 
   function getWindSpread() {
@@ -624,11 +630,14 @@
   }
 
   function updateCalibration(delta) {
-    if (calibrationComplete) return;
+    if (gameState !== "playing") return;
     lastCalibrationReady = isCalibrationReady();
     if (lastCalibrationReady) {
       calibrationProgress = Math.min(1, calibrationProgress + delta / calibrationDuration);
-      if (calibrationProgress >= 1) calibrationComplete = true;
+      if (calibrationProgress >= 1) {
+        gameState = "generatorStarting";
+        generatorActivationTime = 0;
+      }
     } else {
       calibrationProgress = Math.max(0, calibrationProgress - delta * 0.55);
     }
@@ -670,7 +679,7 @@
     const spread = getWindSpread();
     let status;
     let statusColor;
-    if (calibrationComplete) {
+    if (gameState !== "playing") {
       status = "CALIBRATION COMPLETE";
       statusColor = "#9dc98a";
     } else if (alignedCount < equipment.length) {
@@ -702,18 +711,81 @@
   }
 
   function drawCompletionOverlay() {
-    roundedRect(398, 286, 484, 142, 10, "rgba(12, 21, 24, 0.95)", "#9dc98a");
+    if (gameState === "generatorStarting") {
+      const progress = Math.min(1, generatorActivationTime / generatorActivationDuration);
+      roundedRect(398, 260, 484, 200, 10, "rgba(12, 21, 24, 0.96)", "#d2ae6c");
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#d2ae6c";
+      ctx.font = "700 12px Segoe UI, sans-serif";
+      ctx.fillText("ALL TOWERS SYNCHRONIZED", WIDTH / 2, 290);
+      ctx.fillStyle = "#e3c782";
+      ctx.font = "700 24px Segoe UI, sans-serif";
+      ctx.fillText("STARTER GENERATOR", WIDTH / 2, 324);
+
+      const glow = ctx.createRadialGradient(WIDTH / 2, 365, 4, WIDTH / 2, 365, 54);
+      glow.addColorStop(0, `rgba(233, 193, 111, ${0.42 + Math.sin(elapsed * 8) * 0.12})`);
+      glow.addColorStop(1, "rgba(233, 193, 111, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(WIDTH / 2, 365, 54, 0, Math.PI * 2);
+      ctx.fill();
+      drawFlywheel(WIDTH / 2, 365, 31, generatorActivationTime * 8);
+      ctx.beginPath();
+      ctx.arc(WIDTH / 2, 365, 7 + progress * 5, 0, Math.PI * 2);
+      ctx.fillStyle = "#f0d48a";
+      ctx.fill();
+
+      ctx.fillStyle = "#293833";
+      roundedRect(472, 414, 336, 9, 5, "#293833");
+      roundedRect(472, 414, 336 * progress, 9, 5, "#d2ae6c");
+      ctx.fillStyle = "#c5d0bf";
+      ctx.font = "10px Segoe UI, sans-serif";
+      ctx.fillText(`GENERATOR SPIN-UP  ${Math.round(progress * 100)}%`, WIDTH / 2, 445);
+      ctx.textAlign = "left";
+      return;
+    }
+
+    roundedRect(398, 286, 484, 142, 10, "rgba(12, 21, 24, 0.96)", "#9dc98a");
     ctx.textAlign = "center";
     ctx.fillStyle = "#9dc98a";
     ctx.font = "700 12px Segoe UI, sans-serif";
-    ctx.fillText("THREE TOWERS SYNCHRONIZED", WIDTH / 2, 323);
+    ctx.fillText("STARTER TURBINE ONLINE", WIDTH / 2, 323);
     ctx.fillStyle = "#e3c782";
     ctx.font = "700 30px Segoe UI, sans-serif";
-    ctx.fillText("LEVEL 01 CALIBRATED", WIDTH / 2, 365);
+    ctx.fillText(level === 1 ? "LEVEL 01 VICTORY" : "LEVEL 02 COMPLETE", WIDTH / 2, 365);
     ctx.fillStyle = "#c5d0bf";
     ctx.font = "12px Segoe UI, sans-serif";
-    ctx.fillText("Wind readings equalized  ·  Calibration locked", WIDTH / 2, 395);
+    ctx.fillText(
+      level === 1 ? "Readings equalized  ·  Press ENTER to access Level 2" : "All tower readings equalized  ·  Calibration locked",
+      WIDTH / 2,
+      395
+    );
     ctx.textAlign = "left";
+  }
+
+  function startLevelTwo() {
+    level = 2;
+    gameState = "playing";
+    calibrationProgress = 0;
+    lastCalibrationReady = false;
+    generatorActivationTime = 0;
+    player.x = 111;
+    player.y = 488;
+    player.vx = 0;
+    player.vy = 0;
+    player.grounded = false;
+    keys.clear();
+
+    const nextTargets = [10, 14, 18];
+    const nextDirections = [90, 220, 330];
+    equipment.forEach((station, index) => {
+      station.active = true;
+      station.targetWindSpeed = nextTargets[index];
+      station.windSpeed = 0;
+      station.rotation = 0;
+      station.rotorAngle = 0;
+      station.requiredAngle = nextDirections[index];
+    });
   }
 
   function drawAirflowPanel(nearby) {
@@ -907,7 +979,7 @@
     const delta = lastTime ? Math.min((timestamp - lastTime) / 1000, 0.033) : 0;
     lastTime = timestamp;
     elapsed += delta;
-    if (!calibrationComplete) {
+    if (gameState === "playing") {
       equipment.forEach((station) => {
         const alignmentEfficiency = isAligned(station) ? 1 : 0.35;
         const measuredWindSpeed = station.active ? station.targetWindSpeed * alignmentEfficiency : 0;
@@ -916,15 +988,26 @@
       });
       movePlayer(delta);
       updateCalibration(delta);
+    } else if (gameState === "generatorStarting") {
+      generatorActivationTime = Math.min(generatorActivationDuration, generatorActivationTime + delta);
+      equipment.forEach((station) => {
+        station.rotation += station.windSpeed * delta * (0.22 + generatorActivationTime * 0.8);
+      });
+      if (generatorActivationTime >= generatorActivationDuration) gameState = "victory";
     }
     draw();
     window.requestAnimationFrame(frame);
   }
 
   function onKeyDown(event) {
-    const controlled = ["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "KeyA", "KeyD", "KeyW", "KeyE", "KeyQ", "KeyR", "KeyZ", "KeyC"];
+    const controlled = ["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "KeyA", "KeyD", "KeyW", "KeyE", "KeyQ", "KeyR", "KeyZ", "KeyC", "Enter"];
     if (controlled.includes(event.code)) event.preventDefault();
     keys.add(event.code);
+    if (gameState === "victory" && level === 1 && event.code === "Enter" && !event.repeat) {
+      startLevelTwo();
+      return;
+    }
+    if (gameState !== "playing") return;
     if (event.code === "KeyE" && !event.repeat) {
       const nearby = getNearbyEquipment();
       if (nearby) nearby.active = !nearby.active;
@@ -945,6 +1028,7 @@
   window.addEventListener("keyup", (event) => keys.delete(event.code));
   window.addEventListener("blur", () => keys.clear());
   canvas.addEventListener("click", (event) => {
+    if (gameState !== "playing") return;
     const nearby = getNearbyEquipment();
     if (!nearby) return;
     const bounds = canvas.getBoundingClientRect();
