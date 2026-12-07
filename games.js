@@ -26,6 +26,11 @@
     grounded: false,
     facing: 1
   };
+  const equipment = [
+    { x: 250, y: 510, active: false, name: "TURBINE 01" },
+    { x: 688, y: 510, active: false, name: "TURBINE 02" },
+    { x: 1102, y: 510, active: false, name: "TURBINE 03" }
+  ];
   let lastTime = 0;
   let elapsed = 0;
 
@@ -143,7 +148,19 @@
       ctx.strokeRect(x + 25, y + 47, w - 50, h - 80);
 
       const wheelY = y + h - 75;
-      drawFlywheel(x + w / 2, wheelY, Math.min(w * 0.34, 43), elapsed * (index % 2 ? -0.2 : 0.2));
+      const turbine = equipment[index];
+      drawFlywheel(
+        x + w / 2,
+        wheelY,
+        Math.min(w * 0.34, 43),
+        elapsed * (turbine.active ? 1.8 : 0.2) * (index % 2 ? -1 : 1)
+      );
+      if (turbine.active) {
+        ctx.fillStyle = "rgba(224, 179, 99, 0.2)";
+        ctx.beginPath();
+        ctx.arc(x + w / 2, wheelY, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.fillStyle = "#1a292b";
       ctx.fillRect(x + 32, y + h - 23, w - 64, 15);
       for (let bolt = 0; bolt < 4; bolt += 1) {
@@ -404,6 +421,8 @@
     ctx.scale(player.facing, 1);
     const moving = Math.abs(player.vx) > 5 && player.grounded;
     const stride = moving ? Math.sin(elapsed * 15) * 4 : 0;
+    const airborne = !player.grounded;
+    const armSwing = moving ? Math.sin(elapsed * 15) * 3 : 0;
 
     // Small maintenance worker silhouette with hard hat and utility suit.
     ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
@@ -417,8 +436,8 @@
     ctx.fillRect(-9, 37, 4, 7);
     ctx.fillRect(5, 37, 4, 7);
     ctx.fillStyle = "#8b6044";
-    ctx.fillRect(-15, 29, 5, 18);
-    ctx.fillRect(10, 29, 5, 18);
+    ctx.fillRect(-15, 29 + (airborne ? -3 : armSwing), 5, 18);
+    ctx.fillRect(10, 29 - (airborne ? 5 : armSwing), 5, 18);
     ctx.fillStyle = "#a77a57";
     ctx.beginPath();
     ctx.arc(0, 17, 9, 0, Math.PI * 2);
@@ -435,11 +454,11 @@
     ctx.fillStyle = "#1b2b2d";
     ctx.fillRect(3, 18, 2, 2);
     ctx.fillStyle = "#34403b";
-    ctx.fillRect(-8, 49, 7, 9 + stride);
-    ctx.fillRect(2, 49, 7, 9 - stride);
+    ctx.fillRect(-8, 49 + (airborne ? 1 : 0), 7, 9 + stride);
+    ctx.fillRect(2, 49 + (airborne ? 3 : 0), 7, 9 - stride);
     ctx.fillStyle = "#d1b77f";
-    ctx.fillRect(-10, 56 + stride, 11, 4);
-    ctx.fillRect(1, 56 - stride, 11, 4);
+    ctx.fillRect(-10, 56 + stride + (airborne ? 1 : 0), 11, 4);
+    ctx.fillRect(1, 56 - stride + (airborne ? 3 : 0), 11, 4);
     ctx.restore();
   }
 
@@ -462,18 +481,49 @@
     ctx.fillStyle = "#86978c";
     ctx.font = "700 9px Segoe UI, sans-serif";
     ctx.fillText("GENERATOR OUTPUT", 1066, 66);
+    const activeCount = equipment.filter((station) => station.active).length;
+    const output = 63 + activeCount * 12;
     ctx.fillStyle = "#dbbd79";
     ctx.font = "700 15px Segoe UI, sans-serif";
-    ctx.fillText("63%", 1066, 86);
+    ctx.fillText(`${output}%`, 1066, 86);
     ctx.fillStyle = "#2c3b39";
     roundedRect(1104, 76, 130, 8, 4, "#2c3b39");
-    roundedRect(1104, 76, 82 + Math.sin(elapsed * 0.6) * 4, 8, 4, "#b28c58");
+    roundedRect(1104, 76, Math.min(130, output * 1.3) + Math.sin(elapsed * 0.6) * 4, 8, 4, "#b28c58");
 
     ctx.fillStyle = "rgba(206, 220, 206, 0.45)";
     ctx.font = "10px Segoe UI, sans-serif";
     ctx.textAlign = "right";
     ctx.fillText("WATER INTAKE // PRESSURE NOMINAL", 1247, 116);
     ctx.textAlign = "left";
+
+    const nearby = getNearbyEquipment();
+    if (nearby) {
+      const prompt = nearby.active ? `E  STOP ${nearby.name}` : `E  START ${nearby.name}`;
+      ctx.font = "700 11px Segoe UI, sans-serif";
+      const width = ctx.measureText(prompt).width + 26;
+      const promptX = Math.max(12, Math.min(WIDTH - width - 12, player.x + player.w / 2 - width / 2));
+      const promptY = Math.max(136, player.y - 36);
+      roundedRect(promptX, promptY, width, 25, 5, "rgba(13, 23, 26, 0.92)", "#b8955d");
+      ctx.fillStyle = "#e3c782";
+      ctx.textAlign = "center";
+      ctx.fillText(prompt, promptX + width / 2, promptY + 16);
+      ctx.textAlign = "left";
+    }
+  }
+
+  function getNearbyEquipment() {
+    const playerCenterX = player.x + player.w / 2;
+    const playerCenterY = player.y + player.h / 2;
+    let nearest = null;
+    let nearestDistance = 92;
+    for (const station of equipment) {
+      const distance = Math.hypot(playerCenterX - station.x, playerCenterY - station.y);
+      if (distance < nearestDistance) {
+        nearest = station;
+        nearestDistance = distance;
+      }
+    }
+    return nearest;
   }
 
   function draw() {
@@ -522,9 +572,13 @@
   }
 
   function onKeyDown(event) {
-    const controlled = ["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "KeyA", "KeyD", "KeyW"];
+    const controlled = ["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "KeyA", "KeyD", "KeyW", "KeyE"];
     if (controlled.includes(event.code)) event.preventDefault();
     keys.add(event.code);
+    if (event.code === "KeyE" && !event.repeat) {
+      const nearby = getNearbyEquipment();
+      if (nearby) nearby.active = !nearby.active;
+    }
     if ((event.code === "ArrowUp" || event.code === "KeyW" || event.code === "Space") &&
         !event.repeat && player.grounded) {
       player.vy = -player.jump;
