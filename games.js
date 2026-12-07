@@ -76,6 +76,9 @@
     { targetWindSpeed: 12, requiredAngle: 140 },
     { targetWindSpeed: 16, requiredAngle: 270 }
   ]);
+  let calibrationGroups = [
+    { name: "ALL TOWERS", stationIndexes: [0, 1, 2], targetWindSpeed: null, progress: 0 }
+  ];
   let lastTime = 0;
   let elapsed = 0;
   let calibrationProgress = 0;
@@ -694,6 +697,7 @@
     const nearby = getNearbyEquipment();
     drawAirflowPanel(nearby);
     drawCalibrationHud();
+    drawGroupCalibrationHud();
     if (nearby) {
       const prompt = nearby.active ? `E  STOP ${nearby.name}` : `E  START ${nearby.name}`;
       ctx.font = "700 11px Segoe UI, sans-serif";
@@ -709,27 +713,45 @@
     if (gameState === "generatorStarting" || gameState === "victory") drawCompletionOverlay();
   }
 
-  function getWindSpread() {
-    const readings = equipment.map((station) => station.windSpeed);
-    return Math.max(...readings) - Math.min(...readings);
+  function getGroupMetrics(group) {
+    const stations = group.stationIndexes.map((index) => equipment[index]);
+    const readings = stations.map((station) => station.windSpeed);
+    const average = readings.reduce((sum, reading) => sum + reading, 0) / readings.length;
+    const spread = Math.max(...readings) - Math.min(...readings);
+    const targetError = group.targetWindSpeed === null
+      ? 0
+      : Math.abs(average - group.targetWindSpeed);
+    const aligned = stations.every((station) => station.active && isAligned(station));
+    return {
+      average,
+      spread,
+      targetError,
+      aligned,
+      ready: aligned && spread <= windTolerance && targetError <= windTolerance
+    };
   }
 
   function isCalibrationReady() {
-    return equipment.every((station) => station.active && isAligned(station)) &&
-      getWindSpread() <= windTolerance;
+    return calibrationGroups.every((group) => getGroupMetrics(group).ready);
   }
 
   function updateCalibration(delta) {
     if (gameState !== "playing") return;
-    lastCalibrationReady = isCalibrationReady();
-    if (lastCalibrationReady) {
-      calibrationProgress = Math.min(1, calibrationProgress + delta / calibrationDuration);
-      if (calibrationProgress >= 1) {
-        gameState = "generatorStarting";
-        generatorActivationTime = 0;
+    const groupStates = calibrationGroups.map((group) => {
+      const metrics = getGroupMetrics(group);
+      if (metrics.ready) {
+        group.progress = Math.min(1, group.progress + delta / calibrationDuration);
+      } else {
+        group.progress = Math.max(0, group.progress - delta * 0.55);
       }
-    } else {
-      calibrationProgress = Math.max(0, calibrationProgress - delta * 0.55);
+      return metrics.ready;
+    });
+    calibrationProgress = calibrationGroups.reduce((sum, group) => sum + group.progress, 0) /
+      calibrationGroups.length;
+    lastCalibrationReady = groupStates.every(Boolean);
+    if (lastCalibrationReady && calibrationGroups.every((group) => group.progress >= 1)) {
+      gameState = "generatorStarting";
+      generatorActivationTime = 0;
     }
   }
 
@@ -766,7 +788,8 @@
     });
 
     const alignedCount = equipment.filter((station) => station.active && isAligned(station)).length;
-    const spread = getWindSpread();
+    const groupStates = calibrationGroups.map((group) => getGroupMetrics(group));
+    const readyGroups = groupStates.filter((group) => group.ready).length;
     let status;
     let statusColor;
     if (gameState !== "playing") {
@@ -775,8 +798,8 @@
     } else if (alignedCount < equipment.length) {
     status = `ALIGN ROTORS  ${alignedCount}/${equipment.length}`;
       statusColor = "#d28b68";
-    } else if (spread > windTolerance) {
-      status = `OUT OF BALANCE  Δ ${spread.toFixed(1)} m/s`;
+    } else if (readyGroups < calibrationGroups.length) {
+    status = `CALIBRATE GROUPS  ${readyGroups}/${calibrationGroups.length}`;
       statusColor = "#d28b68";
     } else if (lastCalibrationReady) {
       status = `HOLD STEADY  ${Math.round(calibrationProgress * 100)}%`;
@@ -796,8 +819,41 @@
     ctx.fillText(status, x + 15, y + 128);
     ctx.fillStyle = "#89968b";
     ctx.textAlign = "right";
-    ctx.fillText(`SPREAD ${spread.toFixed(1)} / ${windTolerance.toFixed(1)} m/s`, x + width - 15, y + 128);
+    const spreadSummary = calibrationGroups.map((group, index) =>
+      `${level === 2 ? `G${index + 1}` : "Δ"} ${getGroupMetrics(group).spread.toFixed(1)}`
+    ).join("  ");
+    ctx.fillText(`${spreadSummary} m/s`, x + width - 15, y + 128);
     ctx.textAlign = "left";
+  }
+
+  function drawGroupCalibrationHud() {
+    if (level !== 2) return;
+    const positions = [340, 660];
+    calibrationGroups.forEach((group, index) => {
+      const x = positions[index];
+      const y = 48;
+      const width = 300;
+      const metrics = getGroupMetrics(group);
+      const color = metrics.ready ? "#9dc98a" : "#c98768";
+      roundedRect(x, y, width, 76, 7, "rgba(14, 23, 27, 0.88)", "rgba(164, 177, 151, 0.42)");
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, 4, 76);
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#c5d0bf";
+      ctx.font = "700 9px Segoe UI, sans-serif";
+      ctx.fillText(`${group.name}  /  TARGET ${String.fromCharCode(65 + index)}`, x + 13, y + 16);
+      ctx.fillStyle = "#e3c782";
+      ctx.font = "700 19px Segoe UI, sans-serif";
+      ctx.fillText(`${metrics.average.toFixed(1)} m/s`, x + 13, y + 43);
+      ctx.fillStyle = "#aab5a8";
+      ctx.font = "9px Segoe UI, sans-serif";
+      ctx.fillText(`SET ${group.targetWindSpeed.toFixed(1)}  ·  Δ ${metrics.spread.toFixed(1)}`, x + 130, y + 41);
+      ctx.fillStyle = color;
+      ctx.font = "700 8px Segoe UI, sans-serif";
+      ctx.fillText(metrics.ready ? "BALANCED" : metrics.aligned ? "MATCH BOTH READINGS" : "ALIGN BOTH ROTORS", x + 13, y + 61);
+      roundedRect(x + 150, y + 54, 136, 6, 3, "#273633");
+      roundedRect(x + 150, y + 54, 136 * group.progress, 6, 3, color);
+    });
   }
 
   function drawCompletionOverlay() {
@@ -867,6 +923,10 @@
       { targetWindSpeed: 18, requiredAngle: 240, interactionY: 270 },
       { targetWindSpeed: 22, requiredAngle: 330, interactionY: 270 }
     ]);
+    calibrationGroups = [
+      { name: "LOWER LANE", stationIndexes: [0, 1], targetWindSpeed: 12, progress: 0 },
+      { name: "UPPER LANE", stationIndexes: [2, 3], targetWindSpeed: 18, progress: 0 }
+    ];
     player.x = 45;
     player.y = 548;
     player.vx = 0;
