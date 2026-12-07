@@ -27,9 +27,9 @@
     facing: 1
   };
   const equipment = [
-    { x: 250, y: 510, active: true, windSpeed: 8, rotation: 0, rotorAngle: 0, requiredAngle: 40, name: "TURBINE 01" },
-    { x: 688, y: 510, active: true, windSpeed: 12, rotation: 0, rotorAngle: 0, requiredAngle: 140, name: "TURBINE 02" },
-    { x: 1102, y: 510, active: true, windSpeed: 16, rotation: 0, rotorAngle: 0, requiredAngle: 270, name: "TURBINE 03" }
+    { x: 250, y: 510, active: true, targetWindSpeed: 8, windSpeed: 0, rotation: 0, rotorAngle: 0, requiredAngle: 40, name: "TURBINE 01" },
+    { x: 688, y: 510, active: true, targetWindSpeed: 12, windSpeed: 0, rotation: 0, rotorAngle: 0, requiredAngle: 140, name: "TURBINE 02" },
+    { x: 1102, y: 510, active: true, targetWindSpeed: 16, windSpeed: 0, rotation: 0, rotorAngle: 0, requiredAngle: 270, name: "TURBINE 03" }
   ];
   let lastTime = 0;
   let elapsed = 0;
@@ -336,13 +336,13 @@
   }
 
   function drawGauges() {
-    drawGauge(78, 365, 35, equipment[0].windSpeed, "WIND", "m/s");
+    drawGauge(78, 365, 35, equipment[0].windSpeed, "T1", "m/s", equipment[0].targetWindSpeed);
     drawGauge(501, 263, 29, 9 + Math.cos(elapsed * 0.5) * 1.5, "FLOW", "m³/s");
-    drawGauge(869, 323, 31, equipment[1].windSpeed, "WIND", "m/s");
-    drawGauge(1196, 398, 26, equipment[2].windSpeed, "WIND", "m/s");
+    drawGauge(869, 323, 31, equipment[1].windSpeed, "T2", "m/s", equipment[1].targetWindSpeed);
+    drawGauge(1196, 398, 26, equipment[2].windSpeed, "T3", "m/s", equipment[2].targetWindSpeed);
   }
 
-  function drawGauge(x, y, r, value, label, unit) {
+  function drawGauge(x, y, r, value, label, unit, target) {
     ctx.save();
     ctx.translate(x, y);
     ctx.beginPath();
@@ -362,6 +362,11 @@
       line(Math.cos(angle) * (r - 7), Math.sin(angle) * (r - 7),
         Math.cos(angle) * (r - 2), Math.sin(angle) * (r - 2), "#b0ad88", 1.5);
     }
+    if (target !== undefined) {
+      const targetAngle = Math.PI * 1.05 + (Math.PI * 0.9 * target / 30);
+      line(Math.cos(targetAngle) * (r - 1), Math.sin(targetAngle) * (r - 1),
+        Math.cos(targetAngle) * (r + 5), Math.sin(targetAngle) * (r + 5), "#e8c879", 3);
+    }
     const needleAngle = Math.PI * 1.05 + (Math.PI * 0.9 * value / 30);
     line(0, 0, Math.cos(needleAngle) * (r - 8), Math.sin(needleAngle) * (r - 8), "#d18c56", 2);
     ctx.beginPath();
@@ -374,7 +379,10 @@
     ctx.fillText(label, 0, r + 14);
     ctx.fillStyle = "#d4bd86";
     ctx.font = "8px Segoe UI, sans-serif";
-    ctx.fillText(`${value.toFixed(0)} ${unit}`, 0, 5);
+    ctx.fillText(value.toFixed(0), 0, 5);
+    ctx.fillStyle = "#b8c2ac";
+    ctx.font = "7px Segoe UI, sans-serif";
+    ctx.fillText(unit, 0, r + 14);
     ctx.restore();
   }
 
@@ -549,7 +557,9 @@
     ctx.font = "700 9px Segoe UI, sans-serif";
     ctx.fillText("GENERATOR OUTPUT", 1066, 66);
     const alignedCount = equipment.filter((station) => station.active && isAligned(station)).length;
-    const output = 22 + alignedCount * 24;
+    const totalWind = equipment.reduce((sum, station) => sum + station.windSpeed, 0);
+    const totalTargetWind = equipment.reduce((sum, station) => sum + station.targetWindSpeed, 0);
+    const output = Math.round(22 + totalWind / Math.max(totalTargetWind, 1) * 72);
     ctx.fillStyle = "#dbbd79";
     ctx.font = "700 15px Segoe UI, sans-serif";
     ctx.fillText(`${output}%`, 1066, 86);
@@ -557,10 +567,10 @@
     roundedRect(1104, 76, 130, 8, 4, "#2c3b39");
     roundedRect(1104, 76, Math.min(130, output * 1.3) + Math.sin(elapsed * 0.6) * 4, 8, 4, "#b28c58");
 
-    ctx.fillStyle = "rgba(206, 220, 206, 0.45)";
+    ctx.fillStyle = alignedCount === equipment.length ? "#9dc98a" : "rgba(206, 220, 206, 0.65)";
     ctx.font = "10px Segoe UI, sans-serif";
     ctx.textAlign = "right";
-    ctx.fillText("WATER INTAKE // PRESSURE NOMINAL", 1247, 116);
+    ctx.fillText(`TOWERS ${alignedCount}/3 ALIGNED  ·  WIND ${totalWind.toFixed(1)} / ${totalTargetWind.toFixed(1)} m/s`, 1247, 116);
     ctx.textAlign = "left";
 
     const nearby = getNearbyEquipment();
@@ -608,6 +618,9 @@
     ctx.fillStyle = "#9eab9e";
     ctx.font = "9px Segoe UI, sans-serif";
     ctx.fillText("m/s", x + 63, y + 68);
+    ctx.fillStyle = "#b6c0b1";
+    ctx.font = "9px Segoe UI, sans-serif";
+    ctx.fillText(`TARGET ${nearby.targetWindSpeed.toFixed(1)}`, x + 81, y + 68);
 
     const minus = { x: x + 150, y: y + 48, w: 29, h: 27 };
     const plus = { x: x + 193, y: y + 48, w: 29, h: 27 };
@@ -653,7 +666,7 @@
 
   function adjustAirflow(station, amount) {
     if (station) {
-      station.windSpeed = Math.max(0, Math.min(30, station.windSpeed + amount));
+      station.targetWindSpeed = Math.max(0, Math.min(30, station.targetWindSpeed + amount));
     }
   }
 
@@ -713,10 +726,10 @@
     lastTime = timestamp;
     elapsed += delta;
     equipment.forEach((station) => {
-      if (station.active) {
-        const alignmentEfficiency = isAligned(station) ? 1 : 0.22;
-        station.rotation += station.windSpeed * alignmentEfficiency * delta * 0.22;
-      }
+      const alignmentEfficiency = isAligned(station) ? 1 : 0.35;
+      const measuredWindSpeed = station.active ? station.targetWindSpeed * alignmentEfficiency : 0;
+      station.windSpeed += (measuredWindSpeed - station.windSpeed) * Math.min(1, delta * 3);
+      station.rotation += station.windSpeed * delta * 0.22;
     });
     movePlayer(delta);
     draw();
