@@ -86,6 +86,7 @@
   let timeRemaining = 65;
   let totalTimeLimit = 65;
   let timeoutReason = "";
+  let showGuide = false;
 
   function createStation(config) {
     return {
@@ -1340,12 +1341,15 @@
   function getLevelSelectorRects() {
     const cardX = level === 1 ? 28 : 24;
     const y = level === 1 ? 52 : 48;
+    const cardY = level === 1 ? 48 : 44;
     return {
       retry: { x: cardX + 101, y, w: 24, h: 18 },
       l1: { x: cardX + 128, y, w: 21, h: 18 },
       l2: { x: cardX + 151, y, w: 21, h: 18 },
       l3: { x: cardX + 174, y, w: 21, h: 18 },
-      l4: { x: cardX + 197, y, w: 21, h: 18 }
+      l4: { x: cardX + 197, y, w: 21, h: 18 },
+      mute: { x: cardX + 148, y: cardY + 55, w: 36, h: 15 },
+      guide: { x: cardX + 188, y: cardY + 55, w: 30, h: 15 }
     };
   }
 
@@ -1434,8 +1438,25 @@
       const playerLane = player.y + player.h <= 390 ? "UPPER LANE" : (player.y + player.h <= 490 && level >= 3 ? "MID DECK" : "LOWER LANE");
       ctx.fillStyle = playerLane === "UPPER LANE" ? "#e1c487" : (playerLane === "MID DECK" ? "#e0a56c" : "#9dc98a");
       ctx.font = "700 8px Segoe UI, sans-serif";
-      ctx.fillText(`SECTOR ACTIVE · ${playerLane}`, cardX + 14, cardY + 67);
+      ctx.fillText(`SECTOR · ${playerLane}`, cardX + 12, cardY + 66);
+    } else {
+      ctx.fillStyle = "#9dc98a";
+      ctx.font = "700 8px Segoe UI, sans-serif";
+      ctx.fillText("GUIDED STARTER", cardX + 12, cardY + 66);
     }
+
+    const isMuted = audio ? audio.muted : false;
+    [
+      { rect: pills.mute, label: isMuted ? "MUTE" : "SND", active: !isMuted },
+      { rect: pills.guide, label: "? H", active: showGuide }
+    ].forEach(({ rect, label, active }) => {
+      roundedRect(rect.x, rect.y, rect.w, rect.h, 3, active ? "#293b39" : "#1c2627", active ? "#8ca894" : "rgba(154,169,154,0.35)");
+      ctx.fillStyle = active ? "#d9e8e4" : "#7e8d84";
+      ctx.font = "700 7px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(label, rect.x + rect.w / 2, rect.y + 10);
+    });
+    ctx.textAlign = "left";
 
     // Generator output card
     const outX = level === 1 ? 1052 : 932;
@@ -1530,6 +1551,63 @@
     if (gameState === "timeout" || gameState === "generatorStarting" || gameState === "victory") {
       drawCompletionOverlay();
     }
+    if (showGuide) {
+      drawFieldGuideOverlay();
+    }
+  }
+
+  function drawFieldGuideOverlay() {
+    const cfg = LEVEL_CONFIGS[level];
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 14, 17, 0.72)";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    const x = 310;
+    const y = 148;
+    const w = 660;
+    const h = 420;
+    roundedRect(x, y, w, h, 10, "rgba(14, 23, 27, 0.97)", "#d3b77b");
+    ctx.fillStyle = "#d3b77b";
+    ctx.fillRect(x, y, w, 4);
+
+    ctx.fillStyle = "#9dc98a";
+    ctx.font = "700 10px Segoe UI, sans-serif";
+    ctx.fillText("G0917: DYNAMO ANEMOMETER  ·  OPERATOR FIELD GUIDE", x + 24, y + 32);
+
+    ctx.fillStyle = "#e3c782";
+    ctx.font = "700 22px Segoe UI, sans-serif";
+    ctx.fillText(`${cfg.title}: ${cfg.subtitle} (${cfg.difficulty || "MEDIUM"})`, x + 24, y + 60);
+
+    ctx.fillStyle = "#c5d0bf";
+    ctx.font = "12px Segoe UI, sans-serif";
+    ctx.fillText(cfg.briefing || "", x + 24, y + 84);
+
+    const sections = [
+      ["1. ANGLE-DRIVEN ANEMOMETER", "Walk near a console and angle its cup rotor [Z / C] toward the golden target line for 100% coil induction."],
+      ["2. EQUALIZE WIND GAUGES", "Tune valve airflow [Q / R] (or click - / +) so all stations in each array match within ±0.5 m/s and hold 2.5s."],
+      ["3. TRAILING SHADOW ECHO", "A shadow hazard retraces your exact path 3.0s behind you. Crossing it interrupts movement and resets lock."],
+      ["4. BACKSPIN TORQUE SPIKES", "In Levels 2–4, coils telegraph torque surges. Press [F] near a warning console to dampen the reverse kick!"]
+    ];
+
+    sections.forEach(([head, body], idx) => {
+      const sy = y + 122 + idx * 54;
+      roundedRect(x + 24, sy - 14, w - 48, 44, 5, "rgba(25, 38, 40, 0.85)", "rgba(134, 152, 138, 0.3)");
+      ctx.fillStyle = "#e1c487";
+      ctx.font = "700 10px Segoe UI, sans-serif";
+      ctx.fillText(head, x + 36, sy + 2);
+      ctx.fillStyle = "#c8d5cd";
+      ctx.font = "11px Segoe UI, sans-serif";
+      ctx.fillText(body, x + 36, sy + 20);
+    });
+
+    ctx.fillStyle = "#91a398";
+    ctx.font = "700 10px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("KEYS: A/D MOVE · W/SPACE JUMP · S DROP · E POWER · Q/R FLOW · Z/C ANGLE · F DAMPEN · M AUDIO · H CLOSE", WIDTH / 2, y + 364);
+    ctx.fillStyle = "#e3c782";
+    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.fillText("Press H or ESC or click [? H] to resume", WIDTH / 2, y + 394);
+    ctx.restore();
   }
 
   function drawCountdownHud() {
@@ -2944,7 +3022,7 @@
     const delta = lastTime ? Math.min((timestamp - lastTime) / 1000, 0.033) : 0;
     lastTime = timestamp;
     elapsed += delta;
-    if (gameState === "playing") {
+    if (gameState === "playing" && !showGuide) {
       updateBackspinTorqueSpikes(delta);
       equipment.forEach((station) => {
         updateStationPhysics(station, delta);
@@ -2986,11 +3064,21 @@
   function onKeyDown(event) {
     const controlled = [
       "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space",
-      "KeyA", "KeyD", "KeyW", "KeyS", "KeyE", "KeyF", "KeyQ", "KeyR", "KeyZ", "KeyC", "KeyX", "KeyM",
-      "Enter", "Digit1", "Digit2", "Digit3", "Digit4"
+      "KeyA", "KeyD", "KeyW", "KeyS", "KeyE", "KeyF", "KeyH", "KeyQ", "KeyR", "KeyZ", "KeyC", "KeyX", "KeyM",
+      "Enter", "Escape", "Digit1", "Digit2", "Digit3", "Digit4"
     ];
     if (controlled.includes(event.code)) event.preventDefault();
     keys.add(event.code);
+
+    if (event.code === "KeyH" && !event.repeat) {
+      showGuide = !showGuide;
+      return;
+    }
+    if (event.code === "Escape" && showGuide && !event.repeat) {
+      showGuide = false;
+      return;
+    }
+    if (showGuide) return;
 
     if (event.code === "KeyM" && !event.repeat && audio) {
       audio.toggleMute();
@@ -3072,6 +3160,18 @@
     const y = (event.clientY - bounds.top) * HEIGHT / bounds.height;
 
     const pills = getLevelSelectorRects();
+    if (pointInRect(x, y, pills.mute)) {
+      if (audio) audio.toggleMute();
+      return;
+    }
+    if (pointInRect(x, y, pills.guide)) {
+      showGuide = !showGuide;
+      return;
+    }
+    if (showGuide) {
+      showGuide = false;
+      return;
+    }
     if (pointInRect(x, y, pills.retry)) {
       startLevel(level);
       return;
