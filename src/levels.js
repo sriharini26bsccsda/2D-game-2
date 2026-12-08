@@ -197,6 +197,158 @@
         { x1: 460, y1: 565, x2: 585, y2: 375, color: "rgba(157, 201, 138, 0.55)", w: 1.2 },
         { x1: 945, y1: 565, x2: 1210, y2: 375, color: "rgba(157, 201, 138, 0.55)", w: 1.2 }
       ]
+    },
+    3: {
+      title: "LEVEL 03",
+      subtitle: "COUNTER-TORQUE VAULT",
+      pageTitle: "G0917: Dynamo Anemometer — Level 3",
+      difficulty: "HARD",
+      briefing: "3-tier powerhouse with dual backspin torque spikes across Sump & Gantry arrays.",
+      timeLimit: 115,
+      playerStart: { x: 48, y: 548 },
+      torqueSpikes: {
+        enabled: true,
+        interval: 8.5,
+        warnDuration: 2.3,
+        spikeDuration: 1.9,
+        kickAngle: 45,
+        windDrop: 0.45,
+        simultaneousCount: 2
+      },
+      getSection(cx, bottomY) {
+        if (bottomY <= 330) return "GANTRY";
+        if (bottomY <= 485) return "MID";
+        return "SUMP";
+      },
+      platforms: [
+        { x: 0, y: 608, w: 1280, h: 112, kind: "floor" },
+        // Sump-to-Mid risers
+        { x: 285, y: 534, w: 95, h: 18, lane: "riser" },
+        { x: 1010, y: 534, w: 115, h: 18, lane: "riser" },
+        // Mid Conduit Deck
+        { x: 355, y: 458, w: 215, h: 20, lane: "mid", hasRail: true },
+        { x: 620, y: 458, w: 200, h: 20, lane: "mid", hasRail: true },
+        { x: 1000, y: 458, w: 185, h: 20, lane: "mid", hasRail: true },
+        // Mid-to-Gantry risers
+        { x: 545, y: 380, w: 105, h: 18, lane: "riser" },
+        { x: 1055, y: 380, w: 110, h: 18, lane: "riser" },
+        // Upper Gantry
+        { x: 585, y: 304, w: 245, h: 20, lane: "upper", hasRail: true, solid: true },
+        { x: 895, y: 304, w: 285, h: 20, lane: "upper", hasRail: true }
+      ],
+      bulkheads: [
+        { x: 585, y: 324, w: 18, h: 110 }
+      ],
+      towers: [
+        { x: 145, y: 430, w: 116, h: 178, laneFloor: 608 },
+        { x: 855, y: 430, w: 120, h: 178, laneFloor: 608 },
+        { x: 660, y: 156, w: 122, h: 148, laneFloor: 304 },
+        { x: 985, y: 156, w: 126, h: 148, laneFloor: 304 }
+      ],
+      towerSettings: [
+        { targetWindSpeed: 9, requiredAngle: 50, interactionY: 566, shortName: "T1", lane: "SUMP" },
+        { targetWindSpeed: 16, requiredAngle: 170, interactionY: 566, shortName: "T2", lane: "SUMP" },
+        { targetWindSpeed: 15, requiredAngle: 260, interactionY: 262, shortName: "T3", lane: "GANTRY" },
+        { targetWindSpeed: 22, requiredAngle: 320, interactionY: 262, shortName: "T4", lane: "GANTRY" }
+      ],
+      standaloneRotors: [
+        {
+          name: "ROTOR 05",
+          shortName: "R5",
+          lane: "SUMP",
+          x: 620,
+          y: 608,
+          interactionBounds: { x: 548, y: 566, w: 30, h: 42 },
+          gaugePos: { x: 672, y: 562 },
+          targetWindSpeed: 11,
+          requiredAngle: 120
+        },
+        {
+          name: "ROTOR 06",
+          shortName: "R6",
+          lane: "MID",
+          x: 480,
+          y: 458,
+          interactionBounds: { x: 406, y: 416, w: 30, h: 42 },
+          gaugePos: { x: 528, y: 412 },
+          targetWindSpeed: 17,
+          requiredAngle: 200
+        },
+        {
+          name: "ROTOR 07",
+          shortName: "R7",
+          lane: "MID",
+          x: 745,
+          y: 458,
+          interactionBounds: { x: 670, y: 416, w: 30, h: 42 },
+          gaugePos: { x: 792, y: 412 },
+          targetWindSpeed: 21,
+          requiredAngle: 80
+        }
+      ],
+      calibrationGroups: [
+        { name: "SUMP ARRAY", stationIndexes: [0, 1, 4], targetWindSpeed: 13, deadline: 95, progress: 0 },
+        { name: "GANTRY ARRAY", stationIndexes: [2, 3, 5, 6], targetWindSpeed: 19, deadline: 115, progress: 0 }
+      ],
+      coilAssemblies: [
+        { x: 295, y: 405, scale: 0.72, stationIndex: 0 },
+        { x: 805, y: 520, scale: 0.68, stationIndex: 1 },
+        { x: 530, y: 535, scale: 0.64, stationIndex: 4 },
+        { x: 420, y: 340, scale: 0.58, stationIndex: 5 },
+        { x: 840, y: 215, scale: 0.56, stationIndex: 2 },
+        { x: 1185, y: 230, scale: 0.54, stationIndex: 3 }
+      ],
+      flywheels: [
+        { x: 295, y: 486, r: 24, dir: 1, stationIndex: 0 },
+        { x: 785, y: 548, r: 26, dir: -1, stationIndex: 1 },
+        { x: 695, y: 545, r: 25, dir: 1, stationIndex: 4 },
+        { x: 560, y: 420, r: 20, dir: -1, stationIndex: 5 },
+        { x: 910, y: 250, r: 22, dir: 1, stationIndex: 2 },
+        { x: 1155, y: 355, r: 24, dir: -1, stationIndex: 3 }
+      ],
+      beltDrives: [
+        { x1: 260, y1: 486, r1: 14, x2: 295, y2: 486, r2: 24, stationIndex: 0 },
+        { x1: 710, y1: 548, r1: 15, x2: 785, y2: 548, r2: 26, stationIndex: 1 },
+        { x1: 840, y1: 250, r1: 14, x2: 910, y2: 250, r2: 22, stationIndex: 2 }
+      ],
+      pistons: [
+        { x: 382, y: 480, height: 115, phase: 0.4, stationIndex: 5 },
+        { x: 1125, y: 470, height: 120, phase: 2.1, stationIndex: 1 },
+        { x: 855, y: 325, height: 95, phase: 1.3, stationIndex: 6 }
+      ],
+      pipeFlows: [
+        { x1: 45, y1: 107, x2: 1235, y2: 107, speed: 48 },
+        { x1: 335, y1: 178, x2: 1005, y2: 178, speed: 38 },
+        { x1: 590, y1: 314, x2: 1175, y2: 314, speed: 42 },
+        { x1: 360, y1: 468, x2: 815, y2: 468, speed: 35 }
+      ],
+      intakeStreams: [
+        { x: 203, topY: 536, bottomY: 585, width: 20, stationIndex: 0 },
+        { x: 915, topY: 536, bottomY: 585, width: 20, stationIndex: 1 },
+        { x: 721, topY: 230, bottomY: 304, width: 16, stationIndex: 2 },
+        { x: 1048, topY: 230, bottomY: 304, width: 16, stationIndex: 3 }
+      ],
+      trussTopY: 324,
+      trussXs: [645, 815, 965, 1145],
+      riserLines: [
+        { x1: 285, y1: 534, x2: 360, y2: 458, width: 3 },
+        { x1: 1010, y1: 534, x2: 1060, y2: 458, width: 3 },
+        { x1: 545, y1: 380, x2: 590, y2: 304, width: 3 },
+        { x1: 1055, y1: 380, x2: 1110, y2: 304, width: 3 }
+      ],
+      archLabels: [
+        { text: "UPPER GANTRY", x: 790, y: 294, color: "#b49a67" },
+        { text: "MID CONDUIT DECK", x: 642, y: 448, color: "#c99f68" },
+        { text: "LOWER SUMP BAY", x: 315, y: 598, color: "#819187" }
+      ],
+      mapLines: [
+        { x1: 20, y1: 600, x2: 1260, y2: 600, color: "#6d7d74", w: 2 },
+        { x1: 355, y1: 458, x2: 820, y2: 458, color: "#c99f68", w: 2 },
+        { x1: 1000, y1: 458, x2: 1185, y2: 458, color: "#c99f68", w: 2 },
+        { x1: 585, y1: 304, x2: 1180, y2: 304, color: "#e1c47b", w: 2.5 },
+        { x1: 285, y1: 580, x2: 365, y2: 460, color: "rgba(157, 201, 138, 0.55)", w: 1.2 },
+        { x1: 545, y1: 450, x2: 595, y2: 308, color: "rgba(157, 201, 138, 0.55)", w: 1.2 }
+      ]
     }
   };
 })();
