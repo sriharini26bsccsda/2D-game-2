@@ -63,6 +63,12 @@
     impactTimer: 0
   };
 
+  const torqueCycle = {
+    cooldown: 0,
+    totalSpikes: 0,
+    dampenedCount: 0
+  };
+
   let level = 1;
   let platforms = [];
   let turbineTowers = [];
@@ -178,6 +184,11 @@
     player.coyoteTimer = 0;
     player.jumpBufferTimer = 0;
     resetShadow(config);
+    torqueCycle.cooldown = config.torqueSpikes && config.torqueSpikes.enabled
+      ? Math.max(4.5, config.torqueSpikes.interval * 0.65)
+      : 0;
+    torqueCycle.totalSpikes = 0;
+    torqueCycle.dampenedCount = 0;
     if (particles) particles.clear();
     keys.clear();
     document.title = config.pageTitle;
@@ -2638,11 +2649,88 @@
     }
   }
 
+  function updateBackspinTorqueSpikes(delta) {
+    const cfg = LEVEL_CONFIGS[level].torqueSpikes;
+    if (!cfg || !cfg.enabled) return;
+
+    let anyActiveSpike = false;
+    equipment.forEach((station) => {
+      if (station.torqueState === "WARNING") {
+        anyActiveSpike = true;
+        station.torqueTimer = Math.max(0, station.torqueTimer - delta);
+        if (station.torqueTimer === 0) {
+          station.torqueState = "SPIKING";
+          station.torqueTimer = cfg.spikeDuration;
+          torqueCycle.totalSpikes += 1;
+
+          if (station.active) {
+            const kickDir = (torqueCycle.totalSpikes % 2 === 0) ? 1 : -1;
+            const kick = station.dampened ? Math.round(cfg.kickAngle * 0.25) : cfg.kickAngle;
+            station.rotorAngle = (station.rotorAngle + kickDir * kick + 360) % 360;
+            if (!station.dampened) {
+              calibrationProgress = Math.max(0, calibrationProgress - 0.22);
+              calibrationGroups.forEach((g) => {
+                if (!g.locked && g.stationIndexes.includes(equipment.indexOf(station))) {
+                  g.progress = Math.max(0, g.progress - 0.25);
+                }
+              });
+            }
+          }
+          if (particles) {
+            const sx = station.kind === "tower" ? station.x : station.x;
+            const sy = station.kind === "tower" ? station.collisionBounds.y + 80 : station.y - 34;
+            particles.emitSparks(sx, sy, station.dampened ? 6 : 14, station.dampened ? "#9de0c2" : "#ff8f73");
+          }
+          if (audio) audio.playTorqueSpike();
+        }
+      } else if (station.torqueState === "SPIKING") {
+        anyActiveSpike = true;
+        station.torqueTimer = Math.max(0, station.torqueTimer - delta);
+        if (particles && Math.random() < delta * 18) {
+          const sx = station.kind === "tower" ? station.x : station.x;
+          const sy = station.kind === "tower" ? station.collisionBounds.y + 80 : station.y - 34;
+          particles.emitSparks(sx, sy, 2, station.dampened ? "#9de0c2" : "#e8b85b");
+        }
+        if (station.torqueTimer === 0) {
+          station.torqueState = "NORMAL";
+          station.dampened = false;
+        }
+      }
+    });
+
+    if (anyActiveSpike) return;
+
+    torqueCycle.cooldown -= delta;
+    if (torqueCycle.cooldown <= 0) {
+      torqueCycle.cooldown = cfg.interval;
+      const candidates = equipment.filter((s, idx) => {
+        if (!s.active) return false;
+        const groupLocked = calibrationGroups.some((g) => g.locked && g.stationIndexes.includes(idx));
+        return !groupLocked;
+      });
+      const pool = candidates.length > 0 ? candidates : equipment.filter((s) => s.active);
+      if (pool.length === 0) return;
+
+      const count = Math.min(cfg.simultaneousCount || 1, pool.length);
+      for (let i = 0; i < count; i += 1) {
+        const pickIndex = (torqueCycle.totalSpikes + i * 2) % pool.length;
+        const target = pool[pickIndex];
+        if (target && target.torqueState === "NORMAL") {
+          target.torqueState = "WARNING";
+          target.torqueTimer = cfg.warnDuration;
+          target.dampened = false;
+        }
+      }
+      if (audio) audio.playTorqueWarn();
+    }
+  }
+
   function frame(timestamp) {
     const delta = lastTime ? Math.min((timestamp - lastTime) / 1000, 0.033) : 0;
     lastTime = timestamp;
     elapsed += delta;
     if (gameState === "playing") {
+      updateBackspinTorqueSpikes(delta);
       equipment.forEach((station) => {
         updateStationPhysics(station, delta);
       });
