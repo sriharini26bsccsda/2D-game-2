@@ -390,9 +390,9 @@
         { x: 740, y: 458, w: 110, h: 18, lane: "riser" },
         { x: 900, y: 458, w: 120, h: 18, lane: "riser" },
         // Upper catwalks & central Dynamo Bridge
-        { x: 185, y: 382, w: 145, h: 18, lane: "upper", hasRail: true },
-        { x: 380, y: 382, w: 150, h: 20, lane: "upper", hasRail: true },
-        { x: 540, y: 326, w: 200, h: 22, lane: "upper", hasRail: true, solid: true },
+        { x: 250, y: 382, w: 155, h: 18, lane: "upper", hasRail: true },
+        { x: 430, y: 382, w: 100, h: 20, lane: "upper", hasRail: true },
+        { x: 540, y: 326, w: 210, h: 22, lane: "upper", hasRail: true, solid: true },
         { x: 750, y: 382, w: 150, h: 20, lane: "upper", hasRail: true },
         { x: 950, y: 382, w: 225, h: 18, lane: "upper", hasRail: true }
       ],
@@ -402,7 +402,7 @@
       ],
       towers: [
         { x: 115, y: 428, w: 116, h: 180, laneFloor: 608 },
-        { x: 580, y: 184, w: 120, h: 142, laneFloor: 326 },
+        { x: 604, y: 184, w: 120, h: 142, laneFloor: 326 },
         { x: 1045, y: 428, w: 116, h: 180, laneFloor: 608 },
         { x: 1030, y: 234, w: 118, h: 148, laneFloor: 382 }
       ],
@@ -428,10 +428,10 @@
           name: "ROTOR 06",
           shortName: "R6",
           lane: "WEST_PIT",
-          x: 265,
+          x: 368,
           y: 382,
-          interactionBounds: { x: 195, y: 340, w: 30, h: 42 },
-          gaugePos: { x: 308, y: 338 },
+          interactionBounds: { x: 316, y: 340, w: 30, h: 42 },
+          gaugePos: { x: 408, y: 338 },
           targetWindSpeed: 11,
           requiredAngle: 220
         },
@@ -501,7 +501,7 @@
       ],
       intakeStreams: [
         { x: 173, topY: 536, bottomY: 585, width: 22, stationIndex: 0 },
-        { x: 640, topY: 256, bottomY: 326, width: 20, stationIndex: 1 },
+        { x: 664, topY: 256, bottomY: 326, width: 20, stationIndex: 1 },
         { x: 1103, topY: 536, bottomY: 585, width: 22, stationIndex: 2 },
         { x: 1089, topY: 308, bottomY: 382, width: 16, stationIndex: 3 }
       ],

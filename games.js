@@ -1384,16 +1384,16 @@
 
   function getAnemometerPanelRect() {
     return level === 1
-      ? { x: 1015, y: 132, w: 237, h: 157 }
-      : { x: 324, y: 132, w: 238, h: 158 };
+      ? { x: 1015, y: 132, w: 237, h: 164 }
+      : { x: 324, y: 132, w: 238, h: 164 };
   }
 
   function getAirflowButtons(panel) {
     return {
-      minus: { x: panel.x + 150, y: panel.y + 48, w: 29, h: 27 },
-      plus: { x: panel.x + 193, y: panel.y + 48, w: 29, h: 27 },
-      rotateLeft: { x: panel.x + 150, y: panel.y + 108, w: 29, h: 26 },
-      rotateRight: { x: panel.x + 193, y: panel.y + 108, w: 29, h: 26 }
+      minus: { x: panel.x + 150, y: panel.y + 44, w: 29, h: 26 },
+      plus: { x: panel.x + 193, y: panel.y + 44, w: 29, h: 26 },
+      rotateLeft: { x: panel.x + 150, y: panel.y + 104, w: 29, h: 25 },
+      rotateRight: { x: panel.x + 193, y: panel.y + 104, w: 29, h: 25 }
     };
   }
 
@@ -2010,9 +2010,11 @@
 
       // Station pips inside target group card (only when wide enough)
       if (count <= 2) {
+        const step = group.stationIndexes.length >= 4 ? 19 : 22;
+        const startX = x + width - 12 - (group.stationIndexes.length - 1) * step - 14;
         group.stationIndexes.forEach((stationIndex, pipIndex) => {
           const st = equipment[stationIndex];
-          const px = x + width - 74 + pipIndex * 22;
+          const px = startX + pipIndex * step;
           const ok = isStationCalibrated(stationIndex);
           ctx.fillStyle = ok ? "#9dc98a" : (isAligned(st) ? "#e1c47b" : "#c98768");
           ctx.font = "700 8px Segoe UI, sans-serif";
@@ -2241,12 +2243,12 @@
     drawAirflowButton(buttons.rotateRight, "›");
     ctx.fillStyle = "#849187";
     ctx.font = "8px Segoe UI, sans-serif";
-    ctx.fillText("Z", buttons.rotateLeft.x + 10, buttons.rotateLeft.y + 37);
-    ctx.fillText("C", buttons.rotateRight.x + 10, buttons.rotateRight.y + 37);
+    ctx.fillText("Z", buttons.rotateLeft.x + 10, buttons.rotateLeft.y + 35);
+    ctx.fillText("C", buttons.rotateRight.x + 10, buttons.rotateRight.y + 35);
 
-    roundedRect(x + 13, y + 143, 209, 5, 3, "#273633");
+    roundedRect(x + 13, y + 149, 209, 5, 3, "#273633");
     const fillWidth = nearby.windSpeed / 30 * 209;
-    roundedRect(x + 13, y + 143, fillWidth, 5, 3, "#c2945a");
+    roundedRect(x + 13, y + 149, fillWidth, 5, 3, "#c2945a");
   }
 
   function drawAirflowButton(button, label) {
@@ -2514,21 +2516,21 @@
 
   function drawChamberMapHud() {
     const x = 24;
-    const y = 620;
+    const y = 608;
     const w = 264;
-    const h = 84;
+    const h = 76;
     roundedRect(x, y, w, h, 7, "rgba(12, 21, 25, 0.9)", "rgba(164, 177, 151, 0.42)");
     ctx.fillStyle = "#d3b77b";
     ctx.fillRect(x, y, 4, h);
     ctx.fillStyle = "#b8c7b8";
     ctx.font = "700 8px Segoe UI, sans-serif";
-    ctx.fillText("CHAMBER MAP  ·  SPLIT-LANE ROUTES", x + 12, y + 14);
+    ctx.fillText("CHAMBER MAP  ·  SPLIT-LANE ROUTES", x + 12, y + 13);
 
     // Schematic chamber frame
     const mapX = x + 14;
-    const mapY = y + 21;
+    const mapY = y + 19;
     const mapW = w - 26;
-    const mapH = 54;
+    const mapH = 49;
     roundedRect(mapX, mapY, mapW, mapH, 4, "rgba(18, 30, 33, 0.95)", "rgba(125, 142, 128, 0.35)");
 
     const sx = mapW / WIDTH;
@@ -2721,9 +2723,9 @@
 
   function drawObjectiveSummaryHud() {
     const x = 992;
-    const y = 620;
+    const y = 608;
     const w = 264;
-    const h = 84;
+    const h = 76;
     const guidance = getObjectiveGuidance();
     const calibratedCount = equipment.length - guidance.remaining.length;
     const sectionLabels = {
@@ -2744,16 +2746,16 @@
 
     ctx.fillStyle = "#b8c7b8";
     ctx.font = "700 8px Segoe UI, sans-serif";
-    ctx.fillText(`OBJECTIVE TRACKER  ·  ${calibratedCount}/${equipment.length} READY`, x + 12, y + 16);
+    ctx.fillText(`OBJECTIVE TRACKER  ·  ${calibratedCount}/${equipment.length} READY`, x + 12, y + 15);
 
     const currentZone = getPlayerSection();
     ctx.fillStyle = "#8d9d92";
     ctx.font = "9px Segoe UI, sans-serif";
-    ctx.fillText(`ZONE: ${sectionLabels[currentZone] || currentZone}`, x + 12, y + 34);
+    ctx.fillText(`ZONE: ${sectionLabels[currentZone] || currentZone}`, x + 12, y + 31);
 
     ctx.fillStyle = guidance.routeColor;
     ctx.font = "700 10px Segoe UI, sans-serif";
-    ctx.fillText(guidance.routeText, x + 12, y + 53);
+    ctx.fillText(guidance.routeText, x + 12, y + 48);
 
     const pendingTags = guidance.remaining.map((item) => item.station.shortName).join(" · ");
     ctx.fillStyle = "#c5d0bf";
@@ -2761,7 +2763,7 @@
     ctx.fillText(
       pendingTags ? `PENDING: ${pendingTags}` : "STATUS: SYNCHRONIZING TURBINES",
       x + 12,
-      y + 71
+      y + 64
     );
   }
 
