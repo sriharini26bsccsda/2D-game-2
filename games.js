@@ -362,7 +362,7 @@
 
   function drawOverheadCrane() {
     const railY = 34;
-    const travel = level === 2
+    const travel = level > 1
       ? 640 + Math.sin(elapsed * 0.24) * 410
       : 640 + Math.sin(elapsed * 0.16) * 280;
     const sway = Math.cos(elapsed * 0.48) * 3;
@@ -377,7 +377,7 @@
     ctx.fill();
 
     // Suspended hoist cable & pulley block
-    const hookY = level === 2 ? 78 : 70;
+    const hookY = level > 1 ? 78 : 70;
     line(travel - 7, railY + 14, travel - 7 + sway, hookY, "#7b897e", 2);
     line(travel + 7, railY + 14, travel + 7 + sway, hookY, "#7b897e", 2);
     roundedRect(travel - 11 + sway, hookY, 22, 10, 3, "#54625c", "#c3ae7c");
@@ -1013,6 +1013,19 @@
       });
 
       drawBulkheads();
+
+      if (level === 4) {
+        const readyRatio = equipment.filter((_, idx) => isStationCalibrated(idx)).length / Math.max(1, equipment.length);
+        const corePulse = 0.55 + Math.sin(elapsed * (3 + readyRatio * 5)) * 0.35;
+        const coreGlow = ctx.createRadialGradient(640, 416, 12, 640, 416, 120 + readyRatio * 45);
+        coreGlow.addColorStop(0, `rgba(232, 200, 121, ${(0.18 + readyRatio * 0.32) * corePulse})`);
+        coreGlow.addColorStop(0.55, `rgba(110, 178, 152, ${0.12 + readyRatio * 0.14})`);
+        coreGlow.addColorStop(1, "rgba(232, 200, 121, 0)");
+        ctx.fillStyle = coreGlow;
+        ctx.beginPath();
+        ctx.arc(640, 416, 165, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Lane architectural labels
       (config.archLabels || []).forEach((lbl) => {
