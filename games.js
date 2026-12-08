@@ -87,6 +87,15 @@
   let totalTimeLimit = 65;
   let timeoutReason = "";
   let showGuide = false;
+  const levelStats = {};
+
+  function computeRunGrade(timeLeft, limit, hits, dampened) {
+    const ratio = timeLeft / Math.max(1, limit);
+    if (hits === 0 && ratio >= 0.28) return "S";
+    if (hits <= 1 && (ratio >= 0.14 || dampened >= 2)) return "A";
+    if (hits <= 3) return "B";
+    return "C";
+  }
 
   function createStation(config) {
     return {
@@ -2094,14 +2103,42 @@
       4: "MASTER DYNAMO CORE SYNCHRONIZED"
     };
     const nextLevel = level < 4 ? level + 1 : 1;
-    roundedRect(398, 286, 484, 142, 10, "rgba(12, 21, 24, 0.96)", "#9dc98a");
+    const stats = levelStats[level] || {
+      grade: "A",
+      clearTime: totalTimeLimit - timeRemaining,
+      hits: hazard.collisions,
+      dampened: torqueCycle.dampenedCount,
+      spikes: torqueCycle.totalSpikes
+    };
+    const boxH = level === 4 ? 196 : 172;
+    const boxY = level === 4 ? 260 : 272;
+    roundedRect(378, boxY, 524, boxH, 10, "rgba(12, 21, 24, 0.96)", "#9dc98a");
     ctx.textAlign = "center";
     ctx.fillStyle = "#9dc98a";
     ctx.font = "700 12px Segoe UI, sans-serif";
-    ctx.fillText(victoryHeaders[level] || "TURBINE ARRAY ONLINE", WIDTH / 2, 323);
+    ctx.fillText(victoryHeaders[level] || "TURBINE ARRAY ONLINE", WIDTH / 2, boxY + 34);
     ctx.fillStyle = "#e3c782";
-    ctx.font = "700 30px Segoe UI, sans-serif";
-    ctx.fillText(level === 4 ? "CAMPAIGN COMPLETE" : `LEVEL 0${level} COMPLETE`, WIDTH / 2, 365);
+    ctx.font = "700 28px Segoe UI, sans-serif";
+    ctx.fillText(level === 4 ? "CAMPAIGN COMPLETE" : `LEVEL 0${level} COMPLETE`, WIDTH / 2, boxY + 72);
+
+    roundedRect(430, boxY + 88, 420, 28, 5, "rgba(25, 38, 40, 0.9)", "rgba(157, 201, 138, 0.4)");
+    ctx.fillStyle = stats.grade === "S" ? "#f2d68d" : "#9dc98a";
+    ctx.font = "700 11px Segoe UI, sans-serif";
+    ctx.fillText(
+      `RANK ${stats.grade}   ·   TIME ${stats.clearTime.toFixed(1)}s   ·   ECHO HITS ${stats.hits}   ·   DAMPED ${stats.dampened}/${stats.spikes}`,
+      WIDTH / 2,
+      boxY + 106
+    );
+
+    if (level === 4) {
+      const summary = [1, 2, 3, 4]
+        .map((lvl) => `L${lvl}: ${levelStats[lvl] ? levelStats[lvl].grade : "—"}`)
+        .join("   ·   ");
+      ctx.fillStyle = "#e1c487";
+      ctx.font = "700 10px Segoe UI, sans-serif";
+      ctx.fillText(`CAMPAIGN GRADES  |  ${summary}`, WIDTH / 2, boxY + 138);
+    }
+
     ctx.fillStyle = "#c5d0bf";
     ctx.font = "12px Segoe UI, sans-serif";
     ctx.fillText(
@@ -2109,7 +2146,7 @@
         ? `Readings equalized  ·  Press ENTER for Level ${nextLevel}`
         : "All 4 turbine chambers online  ·  Press ENTER to replay from Level 1",
       WIDTH / 2,
-      395
+      boxY + (level === 4 ? 168 : 144)
     );
     ctx.textAlign = "left";
   }
@@ -3053,7 +3090,17 @@
         station.rotation += station.windSpeed * delta * (0.22 + generatorActivationTime * 0.8);
       });
       if (particles) particles.update(delta);
-      if (generatorActivationTime >= generatorActivationDuration) gameState = "victory";
+      if (generatorActivationTime >= generatorActivationDuration) {
+        gameState = "victory";
+        levelStats[level] = {
+          grade: computeRunGrade(timeRemaining, totalTimeLimit, hazard.collisions, torqueCycle.dampenedCount),
+          clearTime: Math.max(0.1, totalTimeLimit - timeRemaining),
+          hits: hazard.collisions,
+          dampened: torqueCycle.dampenedCount,
+          spikes: torqueCycle.totalSpikes
+        };
+        if (audio) audio.playVictory();
+      }
     } else if (particles) {
       particles.update(delta);
     }
