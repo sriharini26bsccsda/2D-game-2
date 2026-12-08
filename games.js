@@ -1717,6 +1717,10 @@
     timeRemaining = Math.max(0, timeRemaining - delta);
 
     const groupStates = calibrationGroups.map((group) => {
+      if (group.locked) {
+        group.progress = 1;
+        return true;
+      }
       const wasLocked = group.locked;
       const metrics = getGroupMetrics(group);
       if (metrics.ready) {

@@ -66,7 +66,7 @@
       pageTitle: "G0917: Dynamo Anemometer — Level 2",
       difficulty: "MEDIUM",
       briefing: "Equalize split-lane arrays while dodging the 3s echo and backspin torque spikes.",
-      timeLimit: 100,
+      timeLimit: 105,
       playerStart: { x: 44, y: 548 },
       torqueSpikes: {
         enabled: true,
@@ -134,8 +134,8 @@
         }
       ],
       calibrationGroups: [
-        { name: "LOWER LANE", stationIndexes: [0, 1, 4], targetWindSpeed: 12, deadline: 80, progress: 0 },
-        { name: "UPPER LANE", stationIndexes: [2, 3, 5], targetWindSpeed: 18, deadline: 100, progress: 0 }
+        { name: "LOWER LANE", stationIndexes: [0, 1, 4], targetWindSpeed: 12, deadline: 85, progress: 0 },
+        { name: "UPPER LANE", stationIndexes: [2, 3, 5], targetWindSpeed: 18, deadline: 105, progress: 0 }
       ],
       coilAssemblies: [
         { x: 272, y: 416, scale: 0.88, stationIndex: 0 },
@@ -204,7 +204,7 @@
       pageTitle: "G0917: Dynamo Anemometer — Level 3",
       difficulty: "HARD",
       briefing: "3-tier powerhouse with dual backspin torque spikes across Sump & Gantry arrays.",
-      timeLimit: 115,
+      timeLimit: 120,
       playerStart: { x: 48, y: 548 },
       torqueSpikes: {
         enabled: true,
@@ -288,7 +288,7 @@
       ],
       calibrationGroups: [
         { name: "SUMP ARRAY", stationIndexes: [0, 1, 4], targetWindSpeed: 13, deadline: 95, progress: 0 },
-        { name: "GANTRY ARRAY", stationIndexes: [2, 3, 5, 6], targetWindSpeed: 19, deadline: 115, progress: 0 }
+        { name: "GANTRY ARRAY", stationIndexes: [2, 3, 5, 6], targetWindSpeed: 19, deadline: 120, progress: 0 }
       ],
       coilAssemblies: [
         { x: 295, y: 405, scale: 0.72, stationIndex: 0 },
@@ -362,7 +362,7 @@
       pageTitle: "G0917: Dynamo Anemometer — Level 4",
       difficulty: "EXPERT",
       briefing: "Twin turbine pits & central Dynamo Bridge under synchronized backspin torque waves.",
-      timeLimit: 130,
+      timeLimit: 140,
       playerStart: { x: 618, y: 548 },
       torqueSpikes: {
         enabled: true,
@@ -459,9 +459,9 @@
         }
       ],
       calibrationGroups: [
-        { name: "WEST PIT", stationIndexes: [0, 4, 5], targetWindSpeed: 12, deadline: 100, progress: 0 },
-        { name: "CORE BRIDGE", stationIndexes: [1, 7], targetWindSpeed: 18, deadline: 115, progress: 0 },
-        { name: "EAST PIT", stationIndexes: [2, 3, 6], targetWindSpeed: 22, deadline: 130, progress: 0 }
+        { name: "WEST PIT", stationIndexes: [0, 4, 5], targetWindSpeed: 12, deadline: 105, progress: 0 },
+        { name: "CORE BRIDGE", stationIndexes: [1, 7], targetWindSpeed: 18, deadline: 125, progress: 0 },
+        { name: "EAST PIT", stationIndexes: [2, 3, 6], targetWindSpeed: 22, deadline: 140, progress: 0 }
       ],
       coilAssemblies: [
         { x: 265, y: 492, scale: 0.65, stationIndex: 0 },
