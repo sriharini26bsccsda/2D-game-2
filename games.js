@@ -752,6 +752,7 @@
   function adjustRotor(station, amount) {
     if (station) {
       station.rotorAngle = (station.rotorAngle + amount + 360) % 360;
+      if (audio) audio.playRotorClick(isAligned(station));
     }
   }
 
@@ -1716,6 +1717,7 @@
     timeRemaining = Math.max(0, timeRemaining - delta);
 
     const groupStates = calibrationGroups.map((group) => {
+      const wasLocked = group.locked;
       const metrics = getGroupMetrics(group);
       if (metrics.ready) {
         group.progress = Math.min(1, group.progress + delta / calibrationDuration);
@@ -1723,6 +1725,15 @@
         group.progress = Math.max(0, group.progress - delta * 0.55);
       }
       group.locked = metrics.ready && group.progress >= 1;
+      if (!wasLocked && group.locked) {
+        if (audio) audio.playGroupLock();
+        if (particles) {
+          group.stationIndexes.forEach((idx) => {
+            const st = equipment[idx];
+            if (st) particles.emitBurst(st.x, st.y - 30, 10, "#9dc98a");
+          });
+        }
+      }
       if (!group.locked) {
         group.timeRemaining = Math.max(0, group.timeRemaining - delta);
       }
@@ -2246,6 +2257,7 @@
   function adjustAirflow(station, amount) {
     if (station) {
       station.targetWindSpeed = Math.max(0, Math.min(30, station.targetWindSpeed + amount));
+      if (audio) audio.playAirflowAdjust(amount > 0);
     }
   }
 
@@ -2797,6 +2809,7 @@
       player.grounded = false;
       player.coyoteTimer = 0;
       player.jumpBufferTimer = 0;
+      if (audio) audio.playJump();
     }
 
     player.vy = Math.min(player.vy + 1450 * delta, 900);
@@ -2926,6 +2939,8 @@
     hazard.impactX = (player.x + player.w / 2 + shadow.x + shadow.w / 2) / 2;
     hazard.impactY = (player.y + player.h / 2 + shadow.y + shadow.h / 2) / 2;
     hazard.impactTimer = 0.55;
+    if (audio) audio.playShadowHit();
+    if (particles) particles.emitSparks(hazard.impactX, hazard.impactY, 16, "#ff7b5a");
 
     player.vx = pushDir * 220;
     player.vy = -210;
@@ -3164,7 +3179,10 @@
 
     if (event.code === "KeyE" && !event.repeat) {
       const nearby = getNearbyEquipment();
-      if (nearby) nearby.active = !nearby.active;
+      if (nearby) {
+        nearby.active = !nearby.active;
+        if (audio) audio.playToggle(nearby.active);
+      }
     }
     if (event.code === "KeyF" && !event.repeat) {
       const nearby = getNearbyEquipment();
