@@ -1338,10 +1338,14 @@
   }
 
   function getLevelSelectorRects() {
+    const cardX = level === 1 ? 28 : 24;
+    const y = level === 1 ? 52 : 48;
     return {
-      retry: { x: 143, y: 52, w: 28, h: 18 },
-      l1: { x: 175, y: 52, w: 28, h: 18 },
-      l2: { x: 207, y: 52, w: 28, h: 18 }
+      retry: { x: cardX + 101, y, w: 24, h: 18 },
+      l1: { x: cardX + 128, y, w: 21, h: 18 },
+      l2: { x: cardX + 151, y, w: 21, h: 18 },
+      l3: { x: cardX + 174, y, w: 21, h: 18 },
+      l4: { x: cardX + 197, y, w: 21, h: 18 }
     };
   }
 
@@ -1383,7 +1387,7 @@
     const config = LEVEL_CONFIGS[level];
     const cardX = level === 1 ? 28 : 24;
     const cardY = level === 1 ? 48 : 44;
-    const cardW = 222;
+    const cardW = 226;
     const cardH = 76;
 
     roundedRect(cardX, cardY, cardW, cardH, 7, "rgba(14, 23, 27, 0.86)", "rgba(164, 177, 151, 0.42)");
@@ -1392,14 +1396,16 @@
     ctx.fillStyle = "#c5d0bf";
     ctx.font = "700 11px Segoe UI, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("HYDRO SEC 04", cardX + 14, cardY + 21);
+    ctx.fillText("G0917 DYNAMO", cardX + 12, cardY + 21);
 
-    // Clickable RST / L1 / L2 selector pills
+    // Clickable RST / L1..L4 selector pills
     const pills = getLevelSelectorRects();
     [
       { rect: pills.retry, label: "RST", active: false, accent: true },
       { rect: pills.l1, label: "L1", active: level === 1 },
-      { rect: pills.l2, label: "L2", active: level === 2 }
+      { rect: pills.l2, label: "L2", active: level === 2 },
+      { rect: pills.l3, label: "L3", active: level === 3 },
+      { rect: pills.l4, label: "L4", active: level === 4 }
     ].forEach(({ rect, label, active, accent }) => {
       roundedRect(
         rect.x,
@@ -1411,18 +1417,18 @@
         active ? "#e3c782" : (accent ? "rgba(211, 183, 123, 0.45)" : "rgba(154, 169, 154, 0.35)")
       );
       ctx.fillStyle = active ? "#121b1e" : (accent ? "#d3b77b" : "#95a399");
-      ctx.font = "700 9px Segoe UI, sans-serif";
+      ctx.font = "700 8px Segoe UI, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(label, rect.x + rect.w / 2, rect.y + 12);
     });
     ctx.textAlign = "left";
 
     ctx.fillStyle = "#e1c487";
-    ctx.font = "700 20px Segoe UI, sans-serif";
-    ctx.fillText(config.title, cardX + 14, cardY + 50);
+    ctx.font = "700 18px Segoe UI, sans-serif";
+    ctx.fillText(config.title, cardX + 12, cardY + 49);
     ctx.fillStyle = "#88988d";
-    ctx.font = "9px Segoe UI, sans-serif";
-    ctx.fillText(config.subtitle, cardX + 108, cardY + 49);
+    ctx.font = "8px Segoe UI, sans-serif";
+    ctx.fillText(config.subtitle, cardX + 98, cardY + 48);
 
     if (level > 1) {
       const playerLane = player.y + player.h <= 390 ? "UPPER LANE" : (player.y + player.h <= 490 && level >= 3 ? "MID DECK" : "LOWER LANE");
@@ -2003,20 +2009,27 @@
       return;
     }
 
+    const victoryHeaders = {
+      1: "STARTER TURBINE ONLINE",
+      2: "TWIN-LANE POWER GRID ONLINE",
+      3: "COUNTER-TORQUE VAULT STABILIZED",
+      4: "MASTER DYNAMO CORE SYNCHRONIZED"
+    };
+    const nextLevel = level < 4 ? level + 1 : 1;
     roundedRect(398, 286, 484, 142, 10, "rgba(12, 21, 24, 0.96)", "#9dc98a");
     ctx.textAlign = "center";
     ctx.fillStyle = "#9dc98a";
     ctx.font = "700 12px Segoe UI, sans-serif";
-    ctx.fillText(level === 1 ? "STARTER TURBINE ONLINE" : "TWIN-LANE POWER GRID ONLINE", WIDTH / 2, 323);
+    ctx.fillText(victoryHeaders[level] || "TURBINE ARRAY ONLINE", WIDTH / 2, 323);
     ctx.fillStyle = "#e3c782";
     ctx.font = "700 30px Segoe UI, sans-serif";
-    ctx.fillText(level === 1 ? "LEVEL 01 VICTORY" : "LEVEL 02 COMPLETE", WIDTH / 2, 365);
+    ctx.fillText(level === 4 ? "CAMPAIGN COMPLETE" : `LEVEL 0${level} COMPLETE`, WIDTH / 2, 365);
     ctx.fillStyle = "#c5d0bf";
     ctx.font = "12px Segoe UI, sans-serif";
     ctx.fillText(
-      level === 1
-        ? "Readings equalized  ·  Press ENTER to access Level 2"
-        : "Both lanes synchronized  ·  Press ENTER to replay Level 2",
+      level < 4
+        ? `Readings equalized  ·  Press ENTER for Level ${nextLevel}`
+        : "All 4 turbine chambers online  ·  Press ENTER to replay from Level 1",
       WIDTH / 2,
       395
     );
@@ -2974,7 +2987,7 @@
     const controlled = [
       "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space",
       "KeyA", "KeyD", "KeyW", "KeyS", "KeyE", "KeyF", "KeyQ", "KeyR", "KeyZ", "KeyC", "KeyX", "KeyM",
-      "Enter", "Digit1", "Digit2"
+      "Enter", "Digit1", "Digit2", "Digit3", "Digit4"
     ];
     if (controlled.includes(event.code)) event.preventDefault();
     keys.add(event.code);
@@ -2992,6 +3005,14 @@
       startLevel(2);
       return;
     }
+    if (event.code === "Digit3" && !event.repeat) {
+      startLevel(3);
+      return;
+    }
+    if (event.code === "Digit4" && !event.repeat) {
+      startLevel(4);
+      return;
+    }
     if (event.code === "KeyX" && !event.repeat) {
       startLevel(level);
       return;
@@ -3001,7 +3022,7 @@
       return;
     }
     if (gameState === "victory" && event.code === "Enter" && !event.repeat) {
-      startLevel(level === 1 ? 2 : 2);
+      startLevel(level < 4 ? level + 1 : 1);
       return;
     }
     if (gameState !== "playing" || hazard.interruptTimer > 0) return;
@@ -3063,6 +3084,14 @@
       startLevel(2);
       return;
     }
+    if (pointInRect(x, y, pills.l3)) {
+      startLevel(3);
+      return;
+    }
+    if (pointInRect(x, y, pills.l4)) {
+      startLevel(4);
+      return;
+    }
     if (gameState === "timeout" && pointInRect(x, y, getTimeoutRestartButton())) {
       startLevel(level);
       return;
@@ -3083,7 +3112,8 @@
     }
   });
 
-  const initialLevel = new URLSearchParams(window.location.search).get("level") === "2" ? 2 : 1;
+  const paramLevel = Number(new URLSearchParams(window.location.search).get("level"));
+  const initialLevel = LEVEL_CONFIGS[paramLevel] ? paramLevel : 1;
   startLevel(initialLevel);
   resizeCanvas();
   window.requestAnimationFrame(frame);
