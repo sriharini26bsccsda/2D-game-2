@@ -1467,6 +1467,9 @@
     drawCountdownHud();
 
     const nearby = getNearbyEquipment();
+    if (level === 1 && gameState === "playing") {
+      drawLevel1GuideBanner(nearby);
+    }
     drawObjectiveMarkers(nearby);
     drawAirflowPanel(nearby);
     drawCalibrationHud(nearby);
@@ -1671,6 +1674,13 @@
         ctx.fillText(`SET ${station.targetWindSpeed.toFixed(0)}`, x + 216, rowY);
       });
 
+      const metrics = getGroupMetrics(calibrationGroups[0]);
+      const avgX = x + 112 + (metrics.average / 30) * 94;
+      ctx.save();
+      ctx.setLineDash([2, 2]);
+      line(avgX, y + 30, avgX, y + 84, "#e8c879", 1.5);
+      ctx.restore();
+
       drawCalibrationFooter(x, y, width, 108, 128);
       return;
     }
@@ -1736,6 +1746,48 @@
     });
 
     drawCalibrationFooter(x, y, width, 152, 169);
+  }
+
+  function drawLevel1GuideBanner(nearby) {
+    const x = 310;
+    const y = 48;
+    const w = 556;
+    const h = 48;
+    const alignedCount = equipment.filter((s) => s.active && isAligned(s)).length;
+    const metrics = getGroupMetrics(calibrationGroups[0]);
+
+    let stepTag = "GUIDED STARTER · STEP 1/4";
+    let msg = "Walk to a tower console [A / D / W] to begin tuning its anemometer.";
+    let accent = "#e1c487";
+
+    if (metrics.ready) {
+      stepTag = "GUIDED STARTER · STEP 4/4";
+      msg = `Hold equalized (${Math.round(calibrationProgress * 100)}%) & evade your 3.0s Shadow Echo!`;
+      accent = "#9dc98a";
+    } else if (alignedCount === equipment.length) {
+      stepTag = "GUIDED STARTER · STEP 3/4";
+      msg = `Equalize wind speeds [Q / R] across T1, T2, T3 (current spread Δ ${metrics.spread.toFixed(1)} m/s).`;
+      accent = "#e8b85b";
+    } else if (nearby && !isAligned(nearby)) {
+      stepTag = "GUIDED STARTER · STEP 2/4";
+      msg = `Angle ${nearby.shortName} cup rotor [Z / C] to ${nearby.requiredAngle}° for 100% induction.`;
+      accent = "#e1c487";
+    } else if (nearby && isAligned(nearby)) {
+      stepTag = "GUIDED STARTER · STEP 3/4";
+      msg = `${nearby.shortName} aligned! Tune airflow [Q / R] toward ~12 m/s, then visit next tower.`;
+      accent = "#9dc98a";
+    }
+
+    roundedRect(x, y, w, h, 7, "rgba(14, 23, 27, 0.88)", "rgba(164, 177, 151, 0.42)");
+    ctx.fillStyle = accent;
+    ctx.fillRect(x, y, 4, h);
+    ctx.textAlign = "left";
+    ctx.fillStyle = accent;
+    ctx.font = "700 8px Segoe UI, sans-serif";
+    ctx.fillText(stepTag, x + 13, y + 17);
+    ctx.fillStyle = "#dce3d6";
+    ctx.font = "11px Segoe UI, sans-serif";
+    ctx.fillText(msg, x + 13, y + 36);
   }
 
   function drawCalibrationFooter(x, y, width, barOffsetY, textOffsetY) {
