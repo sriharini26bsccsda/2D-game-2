@@ -177,6 +177,25 @@
         { x: 418, topY: 536, bottomY: 585, width: 22, stationIndex: 1 },
         { x: 758, topY: 286, bottomY: 360, width: 16, stationIndex: 2 },
         { x: 1091, topY: 286, bottomY: 360, width: 16, stationIndex: 3 }
+      ],
+      trussXs: [635, 815, 1005, 1160],
+      riserLines: [
+        { x1: 455, y1: 544, x2: 588, y2: 368, width: 3.5 },
+        { x1: 945, y1: 542, x2: 1150, y2: 420, width: 3 }
+      ],
+      archLabels: [
+        { text: "UPPER TRANSFER LANE", x: 846, y: 351, color: "#b49a67" },
+        { text: "EAST HATCH", x: 1194, y: 351, color: "#91a398" },
+        { text: "LOWER-WEST BAY", x: 52, y: 598, color: "#819187" },
+        { text: "LOWER-EAST COUPLER BAY", x: 748, y: 598, color: "#819187" }
+      ],
+      mapLines: [
+        { x1: 590, y1: 365, x2: 1175, y2: 365, color: "#b3915a", w: 2.5 },
+        { x1: 590, y1: 365, x2: 590, y2: 608, color: "#9e7745", w: 2.5 },
+        { x1: 20, y1: 600, x2: 1260, y2: 600, color: "#6d7d74", w: 2 },
+        { x1: 115, y1: 312, x2: 535, y2: 312, color: "rgba(179, 145, 90, 0.55)", w: 1.5 },
+        { x1: 460, y1: 565, x2: 585, y2: 375, color: "rgba(157, 201, 138, 0.55)", w: 1.2 },
+        { x1: 945, y1: 565, x2: 1210, y2: 375, color: "rgba(157, 201, 138, 0.55)", w: 1.2 }
       ]
     }
   };

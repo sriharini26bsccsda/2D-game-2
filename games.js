@@ -819,7 +819,8 @@
   }
 
   function drawOverheadPipes(pipeFlows) {
-    const pipes = [
+    const config = LEVEL_CONFIGS[level];
+    const pipes = config.pipes || [
       { x: 0, y: 99, w: 1280, h: 17, color: "#56615a" },
       { x: 329, y: 172, w: 690, h: 12, color: "#78806b" },
       { x: 441, y: 180, w: 17, h: 154, color: "#687566" },
@@ -974,7 +975,8 @@
       ctx.fillRect(x + 10, 32, 4, 3);
     }
 
-    if (level === 2) {
+    if (level > 1) {
+      const config = LEVEL_CONFIGS[level];
       // Safety railings along upper transfer platforms
       platforms.forEach((platform) => {
         if (!platform.hasRail) return;
@@ -986,11 +988,13 @@
         }
       });
 
-      // Heavy steel trusses supporting upper transfer deck
-      for (const x of [635, 815, 1005, 1160]) {
-        line(x, 382, x, 608, "rgba(91, 112, 101, 0.72)", 7);
-        line(x - 10, 430, x + 10, 446, "rgba(153, 165, 133, 0.36)", 2);
-        line(x - 10, 510, x + 10, 526, "rgba(153, 165, 133, 0.36)", 2);
+      // Heavy steel trusses supporting upper transfer decks
+      const trussXs = config.trussXs || [635, 815, 1005, 1160];
+      const trussTopY = config.trussTopY || 382;
+      for (const x of trussXs) {
+        line(x, trussTopY, x, 608, "rgba(91, 112, 101, 0.72)", 7);
+        line(x - 10, trussTopY + 48, x + 10, trussTopY + 64, "rgba(153, 165, 133, 0.36)", 2);
+        line(x - 10, trussTopY + 128, x + 10, trussTopY + 144, "rgba(153, 165, 133, 0.36)", 2);
       }
 
       // Structural legs from elevated turbine casings down to their lane decks
@@ -1003,21 +1007,19 @@
           "rgba(143, 151, 119, 0.42)", 2);
       });
 
-      // Diagonal riser stringers (West & East interconnects)
-      line(455, 544, 588, 368, "rgba(130, 143, 119, 0.56)", 3.5);
-      line(945, 542, 1150, 420, "rgba(130, 143, 119, 0.45)", 3);
+      // Diagonal riser stringers
+      (config.riserLines || []).forEach((r) => {
+        line(r.x1, r.y1, r.x2, r.y2, "rgba(130, 143, 119, 0.52)", r.width || 3);
+      });
 
       drawBulkheads();
 
       // Lane architectural labels
-      ctx.fillStyle = "#b49a67";
-      ctx.font = "700 9px Segoe UI, sans-serif";
-      ctx.fillText("UPPER TRANSFER LANE", 846, 351);
-      ctx.fillStyle = "#91a398";
-      ctx.fillText("EAST HATCH", 1194, 351);
-      ctx.fillStyle = "#819187";
-      ctx.fillText("LOWER-WEST BAY", 52, 598);
-      ctx.fillText("LOWER-EAST COUPLER BAY", 748, 598);
+      (config.archLabels || []).forEach((lbl) => {
+        ctx.fillStyle = lbl.color || "#91a398";
+        ctx.font = "700 9px Segoe UI, sans-serif";
+        ctx.fillText(lbl.text, lbl.x, lbl.y);
+      });
       return;
     }
 
@@ -1409,9 +1411,9 @@
     ctx.font = "9px Segoe UI, sans-serif";
     ctx.fillText(config.subtitle, cardX + 108, cardY + 49);
 
-    if (level === 2) {
-      const playerLane = player.y + player.h <= 390 ? "UPPER LANE" : "LOWER LANE";
-      ctx.fillStyle = playerLane === "UPPER LANE" ? "#e1c487" : "#9dc98a";
+    if (level > 1) {
+      const playerLane = player.y + player.h <= 390 ? "UPPER LANE" : (player.y + player.h <= 490 && level >= 3 ? "MID DECK" : "LOWER LANE");
+      ctx.fillStyle = playerLane === "UPPER LANE" ? "#e1c487" : (playerLane === "MID DECK" ? "#e0a56c" : "#9dc98a");
       ctx.font = "700 8px Segoe UI, sans-serif";
       ctx.fillText(`SECTOR ACTIVE · ${playerLane}`, cardX + 14, cardY + 67);
     }
@@ -1474,7 +1476,7 @@
     drawAirflowPanel(nearby);
     drawCalibrationHud(nearby);
     drawGroupCalibrationHud();
-    if (level === 2) {
+    if (level > 1) {
       drawChamberMapHud();
       drawObjectiveSummaryHud();
     }
@@ -1685,25 +1687,31 @@
       return;
     }
 
-    // Level 2 compact Split-Lane Calibration Matrix (6 stations grouped by lane)
+    // Multi-group Split-Lane Calibration Matrix
     const x = 24;
     const y = 132;
     const width = 286;
-    const height = 176;
+    const rowStep = equipment.length > 6 ? 13 : 15;
+    const headerStep = equipment.length > 6 ? 13 : 15;
+    const totalRowsHeight = calibrationGroups.reduce(
+      (sum, g, gi) => sum + headerStep + g.stationIndexes.length * rowStep + (gi < calibrationGroups.length - 1 ? 4 : 0),
+      0
+    );
+    const height = Math.max(150, 32 + totalRowsHeight + 34);
     roundedRect(x, y, width, height, 7, "rgba(14, 23, 27, 0.92)", "rgba(164, 177, 151, 0.46)");
     ctx.fillStyle = "#d3b77b";
     ctx.fillRect(x, y, 4, height);
     ctx.textAlign = "left";
     ctx.fillStyle = "#c5d0bf";
     ctx.font = "700 10px Segoe UI, sans-serif";
-    ctx.fillText("SPLIT-LANE CALIBRATION", x + 14, y + 17);
+    ctx.fillText(calibrationGroups.length > 2 ? "MULTI-ZONE CALIBRATION" : "SPLIT-LANE CALIBRATION", x + 14, y + 17);
 
     let cursorY = y + 32;
     calibrationGroups.forEach((group, groupIndex) => {
       ctx.fillStyle = "#91a398";
       ctx.font = "700 8px Segoe UI, sans-serif";
       ctx.fillText(`${group.name}  ·  GOAL ${group.targetWindSpeed.toFixed(1)} m/s`, x + 14, cursorY);
-      cursorY += 15;
+      cursorY += headerStep;
 
       group.stationIndexes.forEach((stationIndex) => {
         const station = equipment[stationIndex];
@@ -1712,7 +1720,7 @@
         const rowReady = aligned && speedOk;
 
         if (nearby === station) {
-          roundedRect(x + 9, cursorY - 11, width - 18, 14, 3, "rgba(225, 196, 123, 0.11)");
+          roundedRect(x + 9, cursorY - 10, width - 18, rowStep - 1, 3, "rgba(225, 196, 123, 0.11)");
         }
 
         ctx.fillStyle = rowReady ? "#9dc98a" : (aligned ? "#e1c47b" : "#c98768");
@@ -1740,12 +1748,12 @@
         ctx.fillText(station.active ? (aligned ? "LOCK" : `${diff}°`) : "OFF", x + width - 14, cursorY);
         ctx.textAlign = "left";
 
-        cursorY += 15;
+        cursorY += rowStep;
       });
-      if (groupIndex === 0) cursorY += 4;
+      if (groupIndex < calibrationGroups.length - 1) cursorY += 4;
     });
 
-    drawCalibrationFooter(x, y, width, 152, 169);
+    drawCalibrationFooter(x, y, width, height - 24, height - 7);
   }
 
   function drawLevel1GuideBanner(nearby) {
@@ -1825,19 +1833,21 @@
     ctx.fillStyle = "#89968b";
     ctx.textAlign = "right";
     const spreadSummary = calibrationGroups.map((group, index) =>
-      `${level === 2 ? `L${index + 1}` : "Δ"} ${getGroupMetrics(group).spread.toFixed(1)}`
+      `${level > 1 ? `G${index + 1}` : "Δ"} ${getGroupMetrics(group).spread.toFixed(1)}`
     ).join("  ");
     ctx.fillText(`${spreadSummary} m/s`, x + width - 14, y + textOffsetY);
     ctx.textAlign = "left";
   }
 
   function drawGroupCalibrationHud() {
-    if (level !== 2) return;
-    const positions = [260, 596];
+    if (level <= 1) return;
+    const count = calibrationGroups.length;
+    const totalSpan = 656;
+    const gap = count >= 3 ? 10 : 14;
+    const width = Math.floor((totalSpan - gap * (count - 1)) / count);
     calibrationGroups.forEach((group, index) => {
-      const x = positions[index];
+      const x = 260 + index * (width + gap);
       const y = 44;
-      const width = 322;
       const metrics = getGroupMetrics(group);
       const isCrit = !group.locked && group.timeRemaining <= 12;
       const isWarn = !group.locked && group.timeRemaining <= 25;
@@ -1867,21 +1877,27 @@
       ctx.textAlign = "left";
 
       ctx.fillStyle = "#e3c782";
-      ctx.font = "700 19px Segoe UI, sans-serif";
+      ctx.font = `700 ${count >= 3 ? 16 : 19}px Segoe UI, sans-serif`;
       ctx.fillText(`${metrics.average.toFixed(1)} m/s`, x + 13, y + 43);
       ctx.fillStyle = "#aab5a8";
       ctx.font = "9px Segoe UI, sans-serif";
-      ctx.fillText(`GOAL ${group.targetWindSpeed.toFixed(1)}  ·  Δ ${metrics.spread.toFixed(1)}`, x + 116, y + 41);
+      ctx.fillText(
+        count >= 3 ? `GOAL ${group.targetWindSpeed.toFixed(0)} · Δ${metrics.spread.toFixed(1)}` : `GOAL ${group.targetWindSpeed.toFixed(1)}  ·  Δ ${metrics.spread.toFixed(1)}`,
+        x + (count >= 3 ? 90 : 116),
+        y + 41
+      );
 
-      // Station pips inside dual-target group card
-      group.stationIndexes.forEach((stationIndex, pipIndex) => {
-        const st = equipment[stationIndex];
-        const px = x + width - 74 + pipIndex * 22;
-        const ok = isStationCalibrated(stationIndex);
-        ctx.fillStyle = ok ? "#9dc98a" : (isAligned(st) ? "#e1c47b" : "#c98768");
-        ctx.font = "700 8px Segoe UI, sans-serif";
-        ctx.fillText(st.shortName, px, y + 41);
-      });
+      // Station pips inside target group card (only when wide enough)
+      if (count <= 2) {
+        group.stationIndexes.forEach((stationIndex, pipIndex) => {
+          const st = equipment[stationIndex];
+          const px = x + width - 74 + pipIndex * 22;
+          const ok = isStationCalibrated(stationIndex);
+          ctx.fillStyle = ok ? "#9dc98a" : (isAligned(st) ? "#e1c47b" : "#c98768");
+          ctx.font = "700 8px Segoe UI, sans-serif";
+          ctx.fillText(st.shortName, px, y + 41);
+        });
+      }
 
       ctx.fillStyle = color;
       ctx.font = "700 8px Segoe UI, sans-serif";
@@ -1890,12 +1906,14 @@
           ? "TARGET LOCKED"
           : (metrics.ready
             ? `HOLDING ${Math.round(group.progress * 100)}%`
-            : (metrics.aligned ? "MATCH LANE TARGET" : "ALIGN LANE ROTORS")),
+            : (metrics.aligned ? "MATCH TARGET" : "ALIGN ROTORS")),
         x + 13,
         y + 62
       );
-      roundedRect(x + 152, y + 55, 155, 6, 3, "#273633");
-      roundedRect(x + 152, y + 55, 155 * group.progress, 6, 3, color);
+      const barStart = count >= 3 ? 105 : 152;
+      const barWidth = width - barStart - 13;
+      roundedRect(x + barStart, y + 55, barWidth, 6, 3, "#273633");
+      roundedRect(x + barStart, y + 55, barWidth * group.progress, 6, 3, color);
     });
   }
 
@@ -2172,15 +2190,26 @@
 
   function getPlayerSection() {
     if (level === 1) return "LOWER";
-    if (player.y + player.h <= 375) return "UPPER";
-    return player.x + player.w / 2 >= 601 ? "LOWER_EAST" : "LOWER_WEST";
+    if (level === 2) {
+      if (player.y + player.h <= 375) return "UPPER";
+      return player.x + player.w / 2 >= 601 ? "LOWER_EAST" : "LOWER_WEST";
+    }
+    const config = LEVEL_CONFIGS[level];
+    if (config && config.getSection) {
+      return config.getSection(player.x + player.w / 2, player.y + player.h);
+    }
+    return player.y + player.h <= 375 ? "UPPER" : "LOWER";
   }
 
   function getStationSection(stationIndex) {
     if (level === 1) return "LOWER";
-    if (stationIndex === 0 || stationIndex === 1) return "LOWER_WEST";
-    if (stationIndex === 4) return "LOWER_EAST";
-    return "UPPER";
+    if (level === 2) {
+      if (stationIndex === 0 || stationIndex === 1) return "LOWER_WEST";
+      if (stationIndex === 4) return "LOWER_EAST";
+      return "UPPER";
+    }
+    const station = equipment[stationIndex];
+    return (station && station.lane) || "LOWER";
   }
 
   function getObjectiveGuidance() {
@@ -2203,13 +2232,29 @@
       const targetList = inSection.map((item) => item.station.shortName).join(", ");
       return {
         remaining,
-        routeText: `CALIBRATE IN SECTION: ${targetList}`,
+        routeText: `CALIBRATE IN ZONE: ${targetList}`,
         routeColor: "#e1c47b",
         nextAnchor: null
       };
     }
 
-    // Guide player across interconnected lanes to the next uncalibrated section
+    if (level >= 3) {
+      const next = remaining[0];
+      const nextCx = next.station.interactionBounds.x + next.station.interactionBounds.w / 2;
+      const nextCy = next.station.interactionBounds.y + next.station.interactionBounds.h / 2;
+      const playerCy = player.y + player.h / 2;
+      const dirArrow = Math.abs(nextCy - playerCy) > 70
+        ? (nextCy < playerCy ? "▲ ASCEND TO" : "▼ DESCEND TO")
+        : (nextCx < player.x ? "◀ HEAD WEST TO" : "▶ HEAD EAST TO");
+      return {
+        remaining,
+        routeText: `${dirArrow} ${next.station.shortName} (${next.section})`,
+        routeColor: "#d28b68",
+        nextAnchor: { x: Math.max(80, Math.min(WIDTH - 80, nextCx)), y: Math.max(150, nextCy - 36), label: `${next.station.shortName}` }
+      };
+    }
+
+    // Guide player across interconnected lanes in Level 2
     const nextSection = remaining[0].section;
     if (playerSection === "LOWER_WEST") {
       return {
@@ -2289,7 +2334,7 @@
       ctx.restore();
     });
 
-    if (level === 2) {
+    if (level > 1) {
       const guidance = getObjectiveGuidance();
       if (guidance.nextAnchor) {
         const { x, y, label } = guidance.nextAnchor;
@@ -2328,15 +2373,10 @@
     const toMapX = (wx) => mapX + wx * sx;
     const toMapY = (wy) => mapY + Math.max(4, Math.min(mapH - 4, (wy - 200) * sy));
 
-    // Upper solid deck & bulkhead wall
-    line(toMapX(590), toMapY(365), toMapX(1175), toMapY(365), "#b3915a", 2.5);
-    line(toMapX(590), toMapY(365), toMapX(590), toMapY(608), "#9e7745", 2.5);
-    // Lower floor & west bridges
-    line(toMapX(20), toMapY(600), toMapX(1260), toMapY(600), "#6d7d74", 2);
-    line(toMapX(115), toMapY(312), toMapX(535), toMapY(312), "rgba(179, 145, 90, 0.55)", 1.5);
-    // West & East riser diagonal route cues
-    line(toMapX(460), toMapY(565), toMapX(585), toMapY(375), "rgba(157, 201, 138, 0.55)", 1.2);
-    line(toMapX(945), toMapY(565), toMapX(1210), toMapY(375), "rgba(157, 201, 138, 0.55)", 1.2);
+    const mapLines = LEVEL_CONFIGS[level].mapLines || [];
+    mapLines.forEach((ml) => {
+      line(toMapX(ml.x1), toMapY(ml.y1), toMapX(ml.x2), toMapY(ml.y2), ml.color, ml.w || 2);
+    });
 
     // Objective dots for all 6 stations
     equipment.forEach((station, index) => {
@@ -2526,7 +2566,13 @@
     const sectionLabels = {
       LOWER_WEST: "LOWER-WEST BAY",
       UPPER: "UPPER TRANSFER LANE",
-      LOWER_EAST: "LOWER-EAST BAY"
+      LOWER_EAST: "LOWER-EAST BAY",
+      SUMP: "LOWER SUMP BAY",
+      MID: "MID CONDUIT DECK",
+      GANTRY: "UPPER GANTRY",
+      WEST_PIT: "WEST TURBINE PIT",
+      CORE: "CENTRAL DYNAMO BRIDGE",
+      EAST_PIT: "EAST TURBINE PIT"
     };
 
     roundedRect(x, y, w, h, 7, "rgba(12, 21, 25, 0.9)", "rgba(164, 177, 151, 0.42)");
@@ -2537,9 +2583,10 @@
     ctx.font = "700 8px Segoe UI, sans-serif";
     ctx.fillText(`OBJECTIVE TRACKER  ·  ${calibratedCount}/${equipment.length} READY`, x + 12, y + 16);
 
+    const currentZone = getPlayerSection();
     ctx.fillStyle = "#8d9d92";
     ctx.font = "9px Segoe UI, sans-serif";
-    ctx.fillText(`ZONE: ${sectionLabels[getPlayerSection()]}`, x + 12, y + 34);
+    ctx.fillText(`ZONE: ${sectionLabels[currentZone] || currentZone}`, x + 12, y + 34);
 
     ctx.fillStyle = guidance.routeColor;
     ctx.font = "700 10px Segoe UI, sans-serif";
