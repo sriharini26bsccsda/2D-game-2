@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>G0917 Verification Harness</title>
+</head>
+<body>
+  <pre id="results">Running...</pre>
+  <script src="../src/levels.js"></script>
+  <script src="../src/particles.js"></script>
+  <script src="../src/audio.js"></script>
+  <script>
+    (() => {
+      const levels = window.DYNAMO_LEVELS;
+      const out = [];
+      let failures = 0;
+
+      function assert(cond, msg) {
+        if (!cond) {
+          failures += 1;
+          out.push("FAIL: " + msg);
+        } else {
+          out.push("PASS: " + msg);
+        }
+      }
+
+      assert(levels && typeof levels === "object", "DYNAMO_LEVELS loaded");
+      assert(window.DynamoParticles && typeof window.DynamoParticles.emitSparks === "function", "DynamoParticles loaded");
+      assert(window.DynamoAudio && typeof window.DynamoAudio.playRotorClick === "function", "DynamoAudio loaded");
+
+      const MAX_STEP_UP = 105; // player jump=570, g=1450 -> apex 112px
+      const MAX_HORIZ_GAP = 175;
+
+      function canReachPlatform(from, to) {
+        const dy = from.y - to.y;
+        if (dy > MAX_STEP_UP) return false;
+        const horizGap = Math.max(0, Math.max(to.x - (from.x + from.w), from.x - (to.x + to.w)));
+        // Descending allows much wider horizontal travel
+        const allowedGap = dy < 0 ? MAX_HORIZ_GAP + Math.min(180, Math.abs(dy) * 0.7) : MAX_HORIZ_GAP - Math.max(0, dy) * 0.45;
+        return horizGap <= allowedGap;
+      }
+
+      [1, 2, 3, 4].forEach((lvl) => {
+        const cfg = levels[lvl];
+        assert(Boolean(cfg), `Level ${lvl} exists`);
+        if (!cfg) return;
+
+        const stationCount = cfg.towers.length + cfg.standaloneRotors.length;
+        assert(stationCount >= 3, `Level ${lvl} has ${stationCount} stations`);
+
+        const covered = new Set();
+        cfg.calibrationGroups.forEach((g) => {
+          g.stationIndexes.forEach((idx) => {
+            assert(idx >= 0 && idx < stationCount, `Level ${lvl} group ${g.name} index ${idx} in range`);
+            covered.add(idx);
+          });
+        });
+        assert(covered.size === stationCount, `Level ${lvl} all ${stationCount} stations covered by calibration groups`);
+
+        if (lvl === 1) {
+          assert(!cfg.torqueSpikes.enabled, "Level 1 is calm (torque spikes disabled)");
+        } else {
+          assert(cfg.torqueSpikes && cfg.torqueSpikes.enabled, `Level ${lvl} has backspin torque spikes enabled`);
+        }
+
+        // BFS platform reachability from floor/start
+        const nodes = cfg.platforms.map((p, i) => ({ ...p, idx: i }));
+
+        const visited = new Set([0]);
+        const queue = [nodes[0]];
+        while (queue.length > 0) {
+          const cur = queue.shift();
+          for (const nxt of nodes) {
+            if (visited.has(nxt.idx)) continue;
+            if (canReachPlatform(cur, nxt)) {
+              visited.add(nxt.idx);
+              queue.push(nxt);
+            }
+          }
+        }
+        assert(visited.size === nodes.length, `Level ${lvl} all ${nodes.length} platforms reachable (${visited.size}/${nodes.length})`);
+
+        // Check every station console sits near a reachable platform (player height 60 + 34px interaction padding)
+        const interactions = [
+          ...cfg.towers.map((t, i) => ({
+            name: `T${i + 1}`,
+            x: t.x - 30,
+            y: cfg.towerSettings[i].interactionY === undefined ? t.y + t.h - 100 : cfg.towerSettings[i].interactionY,
+            w: 30,
+            h: 42
+          })),
+          ...cfg.standaloneRotors.map((r) => ({ name: r.shortName, ...r.interactionBounds }))
+        ];
+
+        interactions.forEach((st) => {
+          const consoleBottom = st.y + st.h;
+          const standingPlat = nodes.find((p) =>
+            visited.has(p.idx) &&
+            st.x + st.w + 34 >= p.x &&
+            st.x - 34 <= p.x + p.w &&
+            p.y >= st.y - 20 &&
+            p.y <= consoleBottom + 94
+          );
+          assert(Boolean(standingPlat), `Level ${lvl} station ${st.name} console reachable from a visited platform`);
+        });
+      });
+
+      const summary = `TESTS COMPLETED: ${failures} FAILURES\n` + out.join("\n");
+      document.getElementById("results").textContent = summary;
+      document.title = failures === 0 ? "PASS" : "FAIL";
+    })();
+  </script>
+</body>
+</html>
