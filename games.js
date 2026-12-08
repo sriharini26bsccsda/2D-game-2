@@ -670,6 +670,33 @@
 
     ctx.fillStyle = stateColor;
     ctx.fillRect(x - 4, y + radius + 9, 8, 3);
+
+    if (station.torqueState === "WARNING" || station.torqueState === "SPIKING") {
+      const isWarn = station.torqueState === "WARNING";
+      const ringColor = station.dampened
+        ? "#9de0c2"
+        : (isWarn ? "#e8b85b" : "#ff6b57");
+      const pulse = 0.55 + Math.sin(elapsed * (isWarn ? 11 : 18)) * 0.45;
+      ctx.save();
+      ctx.strokeStyle = ringColor;
+      ctx.globalAlpha = 0.45 + pulse * 0.45;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(x, y, radius + 14 + pulse * 3, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.globalAlpha = 0.95;
+      roundedRect(x - 31, y - radius - 26, 62, 14, 3, "rgba(20, 14, 15, 0.92)", ringColor);
+      ctx.fillStyle = ringColor;
+      ctx.font = "700 7px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        station.dampened ? "DAMPENED" : (isWarn ? `⚡ ${station.torqueTimer.toFixed(1)}s` : "↺ BACKSPIN"),
+        x,
+        y - radius - 16
+      );
+      ctx.restore();
+    }
   }
 
   function angleDifference(angle, target) {
@@ -1449,11 +1476,15 @@
       drawObjectiveSummaryHud();
     }
     drawShadowHazardHud();
+    drawTorqueMonitorHud();
     if (nearby && gameState === "playing") {
       const interrupted = hazard.interruptTimer > 0;
+      const canDampen = nearby.torqueState === "WARNING" && !nearby.dampened;
       const prompt = interrupted
         ? "⚡ MOVEMENT INTERRUPTED"
-        : (nearby.active ? `E  STOP ${nearby.name}` : `E  START ${nearby.name}`);
+        : canDampen
+          ? `F  DAMPEN SURGE   ·   E  ${nearby.active ? "STOP" : "START"} ${nearby.shortName}`
+          : (nearby.active ? `E  STOP ${nearby.name}` : `E  START ${nearby.name}`);
       ctx.font = "700 11px Segoe UI, sans-serif";
       const width = ctx.measureText(prompt).width + 26;
       const promptX = Math.max(12, Math.min(WIDTH - width - 12, player.x + player.w / 2 - width / 2));
@@ -2293,9 +2324,9 @@
   function drawShadowHazardHud() {
     if (gameState !== "playing") return;
     const x = 445;
-    const y = 620;
+    const y = 608;
     const w = 390;
-    const h = 46;
+    const h = 36;
 
     const stateConfig = {
       WARMING: {
@@ -2376,8 +2407,61 @@
     ctx.fillText(ui.rightText, x + w - 14, y + 17);
     ctx.textAlign = "left";
 
-    roundedRect(x + 14, y + 27, w - 28, 7, 3.5, "#253332");
-    roundedRect(x + 14, y + 27, Math.max(6, (w - 28) * Math.min(1, ui.barRatio)), 7, 3.5, ui.accent);
+    roundedRect(x + 14, y + 23, w - 28, 6, 3, "#253332");
+    roundedRect(x + 14, y + 23, Math.max(6, (w - 28) * Math.min(1, ui.barRatio)), 6, 3, ui.accent);
+  }
+
+  function drawTorqueMonitorHud() {
+    if (gameState !== "playing") return;
+    const cfg = LEVEL_CONFIGS[level].torqueSpikes;
+    const x = 445;
+    const y = 648;
+    const w = 390;
+    const h = 26;
+
+    if (!cfg || !cfg.enabled) {
+      roundedRect(x, y, w, h, 5, "rgba(14, 23, 27, 0.86)", "rgba(157, 201, 138, 0.35)");
+      ctx.fillStyle = "#9dc98a";
+      ctx.fillRect(x, y, 4, h);
+      ctx.font = "700 8px Segoe UI, sans-serif";
+      ctx.fillText("COIL TORQUE: CALM SECTOR", x + 12, y + 16);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#8d9d92";
+      ctx.fillText("TRAINING SAFE ZONE", x + w - 12, y + 16);
+      ctx.textAlign = "left";
+      return;
+    }
+
+    const warningStations = equipment.filter((s) => s.torqueState === "WARNING");
+    const spikingStations = equipment.filter((s) => s.torqueState === "SPIKING");
+    let label = `COIL TORQUE: STABLE · NEXT ~${Math.ceil(Math.max(0, torqueCycle.cooldown))}s`;
+    let accent = "#8fa396";
+    let border = "rgba(164, 177, 151, 0.35)";
+    let bg = "rgba(14, 23, 27, 0.88)";
+
+    if (spikingStations.length > 0) {
+      const names = spikingStations.map((s) => s.shortName).join(", ");
+      label = `↺ BACKSPIN TORQUE SPIKE: ${names}`;
+      accent = "#ff6b57";
+      border = "rgba(255, 107, 87, 0.85)";
+      bg = "rgba(32, 14, 15, 0.94)";
+    } else if (warningStations.length > 0) {
+      const names = warningStations.map((s) => `${s.shortName}${s.dampened ? "(OK)" : ""}`).join(", ");
+      label = `⚡ TORQUE SURGE INCOMING: ${names}  [F DAMPEN]`;
+      accent = "#e8b85b";
+      border = "rgba(232, 184, 91, 0.78)";
+      bg = "rgba(25, 20, 12, 0.92)";
+    }
+
+    roundedRect(x, y, w, h, 5, bg, border);
+    ctx.fillStyle = accent;
+    ctx.fillRect(x, y, 4, h);
+    ctx.font = "700 8px Segoe UI, sans-serif";
+    ctx.fillText(label, x + 12, y + 16);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#b8c7b8";
+    ctx.fillText(`DAMPED ${torqueCycle.dampenedCount} · SPIKES ${torqueCycle.totalSpikes}`, x + w - 12, y + 16);
+    ctx.textAlign = "left";
   }
 
   function drawObjectiveSummaryHud() {
@@ -2765,7 +2849,7 @@
   function onKeyDown(event) {
     const controlled = [
       "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space",
-      "KeyA", "KeyD", "KeyW", "KeyS", "KeyE", "KeyQ", "KeyR", "KeyZ", "KeyC", "KeyX", "KeyM",
+      "KeyA", "KeyD", "KeyW", "KeyS", "KeyE", "KeyF", "KeyQ", "KeyR", "KeyZ", "KeyC", "KeyX", "KeyM",
       "Enter", "Digit1", "Digit2"
     ];
     if (controlled.includes(event.code)) event.preventDefault();
@@ -2801,6 +2885,19 @@
     if (event.code === "KeyE" && !event.repeat) {
       const nearby = getNearbyEquipment();
       if (nearby) nearby.active = !nearby.active;
+    }
+    if (event.code === "KeyF" && !event.repeat) {
+      const nearby = getNearbyEquipment();
+      if (nearby && nearby.torqueState === "WARNING" && !nearby.dampened) {
+        nearby.dampened = true;
+        torqueCycle.dampenedCount += 1;
+        if (audio) audio.playDampen();
+        if (particles) {
+          const sx = nearby.kind === "tower" ? nearby.x : nearby.x;
+          const sy = nearby.kind === "tower" ? nearby.collisionBounds.y + 80 : nearby.y - 34;
+          particles.emitBurst(sx, sy, 12, "#9de0c2");
+        }
+      }
     }
     if (event.code === "KeyQ" && !event.repeat) adjustAirflow(getNearbyEquipment(), -1);
     if (event.code === "KeyR" && !event.repeat) adjustAirflow(getNearbyEquipment(), 1);
