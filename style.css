@@ -41,23 +41,23 @@ canvas {
 .controls-hint {
   position: absolute;
   left: 50%;
-  bottom: 17px;
+  bottom: 11px;
   transform: translateX(-50%);
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 7px;
-  color: rgba(209, 225, 222, 0.58);
-  font-size: clamp(8px, 0.78vw, 11px);
+  gap: 5px;
+  color: rgba(209, 225, 222, 0.62);
+  font-size: clamp(8px, 0.72vw, 10px);
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.11em;
   white-space: nowrap;
   pointer-events: none;
   text-shadow: 0 2px 6px #101820;
 }
 
 .controls-hint span {
-  margin-left: 18px;
+  margin-left: 12px;
 }
 
 kbd {
