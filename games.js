@@ -1960,7 +1960,13 @@
       ctx.fillText(`ALL ${equipment.length} STATIONS SYNCHRONIZED`, WIDTH / 2, 290);
       ctx.fillStyle = "#e3c782";
       ctx.font = "700 24px Segoe UI, sans-serif";
-      ctx.fillText(level === 1 ? "STARTER GENERATOR" : "DUAL-LANE TURBINE ARRAY", WIDTH / 2, 324);
+      const genTitles = {
+        1: "STARTER GENERATOR",
+        2: "DUAL-LANE TURBINE ARRAY",
+        3: "COUNTER-TORQUE VAULT",
+        4: "GRAND DYNAMO CORE"
+      };
+      ctx.fillText(genTitles[level] || "HYDRO TURBINE ARRAY", WIDTH / 2, 324);
 
       const glow = ctx.createRadialGradient(WIDTH / 2, 365, 4, WIDTH / 2, 365, 54);
       glow.addColorStop(0, `rgba(233, 193, 111, ${0.42 + Math.sin(elapsed * 8) * 0.12})`);
@@ -2922,11 +2928,17 @@
       updateHazardState(delta);
       updateCalibration(delta);
       if (particles) {
+        const config = LEVEL_CONFIGS[level];
         equipment.forEach((station) => {
           if (station.active && station.windSpeed > 1 && Math.random() < delta * 6) {
             const rotorY = station.kind === "tower" ? station.collisionBounds.y + 80 : station.y - 72;
             const rotorX = station.kind === "tower" ? station.x : station.x + 8;
             particles.emitWindStream(rotorX, rotorY, station.requiredAngle, Math.min(1, station.windSpeed / 22));
+          }
+        });
+        (config.intakeStreams || []).forEach((stream) => {
+          if (Math.random() < delta * 5) {
+            particles.emitMist(stream.x, stream.bottomY);
           }
         });
         particles.update(delta);

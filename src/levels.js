@@ -316,6 +316,12 @@
         { x: 1125, y: 470, height: 120, phase: 2.1, stationIndex: 1 },
         { x: 855, y: 325, height: 95, phase: 1.3, stationIndex: 6 }
       ],
+      pipes: [
+        { x: 0, y: 99, w: 1280, h: 17, color: "#56615a" },
+        { x: 329, y: 172, w: 690, h: 12, color: "#78806b" },
+        { x: 585, y: 310, w: 590, h: 12, color: "#687566" },
+        { x: 360, y: 465, w: 455, h: 10, color: "#606f67" }
+      ],
       pipeFlows: [
         { x1: 45, y1: 107, x2: 1235, y2: 107, speed: 48 },
         { x1: 335, y1: 178, x2: 1005, y2: 178, speed: 38 },
